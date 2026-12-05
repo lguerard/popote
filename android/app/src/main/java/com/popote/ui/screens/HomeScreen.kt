@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -25,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -34,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.SubcomposeAsyncImage
+import com.popote.data.HomeBlock
 import com.popote.data.Recipe
 import com.popote.ui.components.BentoTile
 import com.popote.ui.components.CookieShape
@@ -91,6 +94,7 @@ val TIME_FILTERS = listOf(
 /**
  * Accueil : le repas prévu (« Ce soir »), quatre tuiles (courses, semaine,
  * frigo, assistant), puis toutes les recettes avec recherche et filtres.
+ * Chaque bloc au-dessus des recettes peut être masqué (HomeLayoutSection).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -114,17 +118,24 @@ fun HomeScreen(
     val sort by vm.sort.collectAsState()
     val refreshing by vm.refreshing.collectAsState()
     val dashboard by vm.dashboard.collectAsState()
+    // null (rien d'affiché) seulement au tout premier lancement, le temps de
+    // lire les réglages : sinon un bloc masqué apparaîtrait puis disparaîtrait.
+    val shown by vm.blocks.collectAsState()
+    val blocks = shown.orEmpty()
+    val tiles = HomeBlock.entries.filter { it != HomeBlock.TONIGHT && it in blocks }
     var sortMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
+    var customizing by remember { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
 
-    // À chaque retour sur l'accueil : planning et courses ont pu changer.
-    LaunchedEffect(Unit) { vm.loadDashboard() }
+    // À chaque retour sur l'accueil (planning et courses ont pu changer), et
+    // dès qu'un bloc est affiché ou masqué.
+    LaunchedEffect(shown) { shown?.let(vm::loadDashboard) }
 
     Scaffold { padding ->
         PullToRefreshBox(
             isRefreshing = refreshing,
-            onRefresh = { vm.load(pullToRefresh = true); vm.loadDashboard() },
+            onRefresh = { vm.load(pullToRefresh = true); shown?.let(vm::loadDashboard) },
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
             LazyVerticalGrid(
@@ -156,6 +167,9 @@ fun HomeScreen(
                                 Icon(Icons.Default.MoreVert, "Plus")
                             }
                             DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                                DropdownMenuItem(text = { Text("Personnaliser l'accueil") },
+                                    leadingIcon = { Icon(Icons.Default.Tune, null) },
+                                    onClick = { moreMenu = false; customizing = true })
                                 DropdownMenuItem(text = { Text("Succès") }, leadingIcon = { Icon(Icons.Default.EmojiEvents, null) },
                                     onClick = { moreMenu = false; onAchievementsClick() })
                                 DropdownMenuItem(text = { Text("Paramètres") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
@@ -165,7 +179,7 @@ fun HomeScreen(
                     }
                 }
 
-                item(span = { GridItemSpan(maxLineSpan) }) {
+                if (HomeBlock.TONIGHT in blocks) item(span = { GridItemSpan(maxLineSpan) }) {
                     TonightHero(
                         dashboard = dashboard,
                         onOpen = onRecipeClick,
@@ -175,8 +189,8 @@ fun HomeScreen(
                     )
                 }
 
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    ShortcutTiles(dashboard, onOpenTab = onOpenTab, onAssistant = onAssistantClick)
+                if (tiles.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    ShortcutTiles(tiles, dashboard, onOpenTab = onOpenTab, onAssistant = onAssistantClick)
                 }
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -275,6 +289,14 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+    }
+
+    // Mêmes réglages que dans Paramètres, mais l'accueil reste visible
+    // derrière : chaque interrupteur s'y voit aussitôt.
+    if (customizing) {
+        ModalBottomSheet(onDismissRequest = { customizing = false }) {
+            HomeLayoutSection(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp))
         }
     }
 }
@@ -431,62 +453,96 @@ private fun CookieButton(label: String, onClick: () -> Unit, size: Int = 112) {
     }
 }
 
-/** Quatre raccourcis : courses, semaine, frigo, assistant. */
+/** Les raccourcis gardés dans les réglages (courses, semaine, frigo, assistant), deux par ligne. */
 @Composable
-private fun ShortcutTiles(dashboard: Dashboard, onOpenTab: (String) -> Unit, onAssistant: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
+private fun ShortcutTiles(
+    tiles: List<HomeBlock>,
+    dashboard: Dashboard,
+    onOpenTab: (String) -> Unit,
+    onAssistant: () -> Unit,
+) {
+    val rows = tiles.chunked(2)
+    // Le coin resserré tourné vers le centre n'a de sens que dans la grille
+    // complète de 2 × 2 ; avec moins de tuiles, des coins réguliers.
+    val fullGrid = rows.size == 2 && rows.all { it.size == 2 }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.height(124.dp)) {
-            BentoTile(cs.tertiaryContainer, cs.onTertiaryContainer, onClick = { onOpenTab("shopping") }, Modifier.weight(1f)) {
-                Text("Courses", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Column {
-                    val left = dashboard.shoppingLeft
-                    Text(
-                        when (left) { null -> "Liste"; 0 -> "Tout est pris"; 1 -> "1 article"; else -> "$left articles" },
-                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, maxLines = 1,
-                    )
-                    Text(if (left == null || left > 0) "à acheter" else "liste à jour", style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            BentoTile(cs.secondaryContainer, cs.onSecondaryContainer, onClick = { onOpenTab("planning") }, Modifier.weight(1f),
-                shape = RoundedCornerShape(28.dp, 28.dp, 28.dp, 8.dp)) {
-                Text("Dîners de la semaine", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                val week = dashboard.weekDinners.ifEmpty { List(7) { false } }
-                val planned = week.count { it }
-                Row(
-                    Modifier.fillMaxWidth().semantics { contentDescription = "$planned dîners prévus sur 7" },
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    week.forEach { on ->
-                        Box(
-                            Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(8.dp))
-                                .then(
-                                    if (on) Modifier.background(cs.onSecondaryContainer)
-                                    else Modifier.border(1.5.dp, cs.onSecondaryContainer.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
-                                ),
-                        )
+        rows.forEachIndexed { r, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.height(124.dp)) {
+                row.forEachIndexed { c, tile ->
+                    val shape = when {
+                        fullGrid && r == 0 && c == 1 -> RoundedCornerShape(28.dp, 28.dp, 28.dp, 8.dp)
+                        fullGrid && r == 1 && c == 0 -> RoundedCornerShape(28.dp, 8.dp, 28.dp, 28.dp)
+                        else -> RoundedCornerShape(28.dp)
                     }
+                    ShortcutTile(tile, dashboard, shape, onOpenTab, onAssistant, Modifier.weight(1f))
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.height(124.dp)) {
-            BentoTile(cs.surfaceContainerHigh, cs.onSurface, onClick = { onOpenTab("fridge") }, Modifier.weight(1f),
-                shape = RoundedCornerShape(28.dp, 8.dp, 28.dp, 28.dp)) {
-                Text("Frigo", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text("Que faire avec ce qu'il me reste ?", style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold, maxLines = 3)
+    }
+}
+
+@Composable
+private fun ShortcutTile(
+    tile: HomeBlock,
+    dashboard: Dashboard,
+    shape: Shape,
+    onOpenTab: (String) -> Unit,
+    onAssistant: () -> Unit,
+    modifier: Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    when (tile) {
+        HomeBlock.SHOPPING -> BentoTile(cs.tertiaryContainer, cs.onTertiaryContainer, onClick = { onOpenTab("shopping") },
+            modifier, shape) {
+            Text("Courses", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Column {
+                val left = dashboard.shoppingLeft
+                Text(
+                    when (left) { null -> "Liste"; 0 -> "Tout est pris"; 1 -> "1 article"; else -> "$left articles" },
+                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, maxLines = 1,
+                )
+                Text(if (left == null || left > 0) "à acheter" else "liste à jour", style = MaterialTheme.typography.bodyMedium)
             }
-            BentoTile(cs.primaryContainer, cs.onPrimaryContainer, onClick = onAssistant, Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Default.AutoAwesome, null, Modifier.size(16.dp))
-                    Text("Assistant", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                }
-                Surface(shape = RoundedCornerShape(16.dp), color = cs.surface, contentColor = cs.onSurface) {
-                    Text("« Une idée pour ce soir ? »", Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2)
+        }
+        HomeBlock.WEEK -> BentoTile(cs.secondaryContainer, cs.onSecondaryContainer, onClick = { onOpenTab("planning") },
+            modifier, shape) {
+            Text("Dîners de la semaine", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            val week = dashboard.weekDinners.ifEmpty { List(7) { false } }
+            val planned = week.count { it }
+            Row(
+                Modifier.fillMaxWidth().semantics { contentDescription = "$planned dîners prévus sur 7" },
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                week.forEach { on ->
+                    Box(
+                        Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(8.dp))
+                            .then(
+                                if (on) Modifier.background(cs.onSecondaryContainer)
+                                else Modifier.border(1.5.dp, cs.onSecondaryContainer.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                            ),
+                    )
                 }
             }
         }
+        HomeBlock.FRIDGE -> BentoTile(cs.surfaceContainerHigh, cs.onSurface, onClick = { onOpenTab("fridge") },
+            modifier, shape) {
+            Text("Frigo", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text("Que faire avec ce qu'il me reste ?", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold, maxLines = 3)
+        }
+        HomeBlock.ASSISTANT -> BentoTile(cs.primaryContainer, cs.onPrimaryContainer, onClick = onAssistant,
+            modifier, shape) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Default.AutoAwesome, null, Modifier.size(16.dp))
+                Text("Assistant", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            }
+            Surface(shape = RoundedCornerShape(16.dp), color = cs.surface, contentColor = cs.onSurface) {
+                Text("« Une idée pour ce soir ? »", Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2)
+            }
+        }
+        // Pas une tuile : le grand bloc du haut (TonightHero).
+        HomeBlock.TONIGHT -> Unit
     }
 }
 

@@ -103,6 +103,9 @@ fun SettingsScreen(
             AppearanceSection()
 
             HorizontalDivider()
+            HomeLayoutSection()
+
+            HorizontalDivider()
             SharingSection()
 
             HorizontalDivider()
