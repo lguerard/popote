@@ -3,10 +3,14 @@ package com.popote.ui.viewmodels
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.popote.data.HomeBlock
 import com.popote.data.Recipe
 import com.popote.data.RecipeRepository
+import com.popote.data.homeBlocks
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -25,20 +29,46 @@ data class Dashboard(
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = RecipeRepository(app)
 
+    /**
+     * Blocs affichés au-dessus des recettes ; null tant que les réglages ne
+     * sont pas lus. Gardés ici plutôt que relus par l'écran : au retour sur
+     * l'accueil, ils sont là dès la première image, sans saut ni position de
+     * défilement restaurée sur le mauvais élément.
+     */
+    val blocks: StateFlow<Set<HomeBlock>?> = app.homeBlocks()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     private val _dashboard = MutableStateFlow(Dashboard())
     val dashboard: StateFlow<Dashboard> = _dashboard.asStateFlow()
 
-    /** Relu à chaque retour sur l'accueil : le planning ou les courses ont pu changer. */
-    fun loadDashboard() {
-        viewModelScope.launch {
+    private var dashboardJob: Job? = null
+
+    /**
+     * Relu à chaque retour sur l'accueil : le planning ou les courses ont pu
+     * changer. Seulement ce que les blocs affichés montrent : tout masqué,
+     * aucun appel au serveur.
+     */
+    fun loadDashboard(shown: Set<HomeBlock>) {
+        val tonight = HomeBlock.TONIGHT in shown
+        val week = HomeBlock.WEEK in shown
+        val shoppingShown = HomeBlock.SHOPPING in shown
+        // Un chargement lancé avec d'autres blocs ne doit pas écraser celui-ci en finissant après lui.
+        dashboardJob?.cancel()
+        if (!tonight && !week && !shoppingShown) return
+        dashboardJob = viewModelScope.launch {
             val today = LocalDate.now()
-            val plans = runCatching { repo.getMealPlans(today.toString(), today.plusDays(6).toString()) }.getOrNull()
+            val plans = if (tonight || week) {
+                runCatching { repo.getMealPlans(today.toString(), today.plusDays(6).toString()) }.getOrNull()
+            } else null
             val todays = plans.orEmpty().filter { it.date == today.toString() }
             // Avant 14 h, le déjeuner d'abord ; ensuite le dîner.
             val order = if (LocalTime.now().hour < 14) listOf("déjeuner", "dîner") else listOf("dîner")
-            val plan = order.firstNotNullOfOrNull { meal -> todays.firstOrNull { it.meal_type == meal } }
+            val plan = if (tonight) order.firstNotNullOfOrNull { meal -> todays.firstOrNull { it.meal_type == meal } } else null
             val recipe = plan?.let { runCatching { repo.getRecipe(it.recipe_id) }.getOrNull() }
-            val shopping = runCatching { repo.getShoppingItems() }.getOrNull()
+            val shopping = if (shoppingShown) runCatching { repo.getShoppingItems() }.getOrNull() else null
+            // runCatching avale aussi l'annulation : sans ça, un chargement
+            // annulé arriverait quand même jusqu'ici, avec des trous.
+            ensureActive()
             _dashboard.value = Dashboard(
                 tonight = recipe,
                 tonightMeal = plan?.meal_type,
