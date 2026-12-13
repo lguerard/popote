@@ -1,5 +1,7 @@
 # 🍳 Popote
 
+*Français · [English](README.en.md)*
+
 Application self-hosted de gestion de recettes avec extraction par IA depuis
 n'importe quelle source — vidéos YouTube/TikTok/Instagram, sites web, texte
 brut, ou photo — accompagnée d'une application Android native.
@@ -291,4 +293,4 @@ Secrets requis dans **Settings → Secrets → Actions** :
 
 ## Licence
 
-MIT
+[MIT](LICENSE)
