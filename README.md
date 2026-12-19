@@ -31,7 +31,8 @@ brut, ou photo — accompagnée d'une application Android native.
 - Filtres : catégorie, temps de préparation, source, favoris
 - Lien proéminent vers la vidéo ou le site source
 - Détection de doublons à l'ajout
-- Analyse nutritionnelle par portion (IA)
+- Analyse nutritionnelle par portion (IA), automatique : au démarrage pour
+  les recettes qui n'en ont pas, puis à chaque ajout (`AUTO_NUTRITION`)
 - Notes personnelles par recette
 - Appli Android : thème clair, sombre ou celui du téléphone ; couleurs Material You
   (fond d'écran, Android 12+), orange Popote ou une couleur au choix
@@ -238,6 +239,7 @@ voir [`DEPLOIEMENT.md`](DEPLOIEMENT.md).
 | `CLAUDE_API_KEY` | *(vide)* | Si définie, Claude **remplace** Ollama pour toutes les tâches IA (ce n'est pas un repli) |
 | `CLAUDE_MODEL` | `claude-sonnet-5-5` | Modèle Claude : extraction des recettes et lecture des photos |
 | `CLAUDE_FAST_MODEL` | `claude-haiku-5-5` | Modèle Claude des tâches courtes : nutrition, description du plat |
+| `AUTO_NUTRITION` | `true` | Estime tout seul les valeurs nutritionnelles des recettes qui n'en ont pas, une à la fois et jamais pendant une extraction (`false` : seulement le bouton « Analyser ») |
 | `WHISPER_MODEL` | `large-v3-turbo` | Modèle Whisper |
 | `WHISPER_COMPUTE_TYPE` | `int8_float16` | Précision de Whisper sur GPU (`float16` possible) |
 | `WHISPER_IDLE_UNLOAD_SECONDS` | `300` | Libération du modèle Whisper CPU après inactivité (sur GPU : après chaque vidéo) |

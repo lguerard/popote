@@ -31,7 +31,7 @@ from ..models.collection import Collection, CollectionRecipe
 from ..models.cook_log import CookLog
 from ..models.recipe import ExtractionStatus, Recipe, SourceType
 from ..schemas.recipe import RecipeUpdate
-from . import image_service
+from . import image_service, nutrition_auto
 
 logger = logging.getLogger(__name__)
 
@@ -256,6 +256,7 @@ async def restore_backup(db: AsyncSession, owner_id: uuid.UUID, path: Path) -> d
         known = {_key(title, url): rid for rid, title, url in existing}
 
         report = {"recipes_added": 0, "recipes_skipped": 0, "invalid": 0, "images": 0, "collections_added": 0}
+        to_analyze = []
         new_ids: dict[str, uuid.UUID] = {}  # id dans la sauvegarde → recette du compte
         logs: list[CookLog] = []
         for raw in raw_recipes:
@@ -309,6 +310,8 @@ async def restore_backup(db: AsyncSession, owner_id: uuid.UUID, path: Path) -> d
             known[key] = recipe_id
             if item.id:
                 new_ids[item.id] = recipe_id
+            if not nutrition_auto.has_nutrition(item.nutrition):
+                to_analyze.append(recipe_id)
             report["recipes_added"] += 1
         # Recettes d'abord : sans relation déclarée entre les deux tables,
         # SQLAlchemy pourrait écrire l'historique avant la recette (clé étrangère).
@@ -344,4 +347,7 @@ async def restore_backup(db: AsyncSession, owner_id: uuid.UUID, path: Path) -> d
                     db.add(CollectionRecipe(collection_id=collection.id, recipe_id=recipe_id))
                     inside.add(recipe_id)
         await db.commit()
+    # Recettes restaurées sans valeurs nutritionnelles : estimées ensuite.
+    for recipe_id in to_analyze:
+        nutrition_auto.schedule(recipe_id)
     return report

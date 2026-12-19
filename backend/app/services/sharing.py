@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..models.library_share import LibraryShare
 from ..models.recipe import ExtractionStatus, Recipe
 from ..models.user import User, UserStatus
-from . import image_service
+from . import image_service, nutrition_auto
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +65,7 @@ async def share_recipes(
                 already.add(origin_id)
 
     copied = 0
+    to_analyze = []
     for recipe in ready:
         origin = origin_of(recipe)
         if origin in already:
@@ -81,8 +82,12 @@ async def share_recipes(
             shared_by_name=sender.display_name,
             origin_recipe_id=origin,
         ))
+        if not nutrition_auto.has_nutrition(recipe.nutrition):
+            to_analyze.append(new_id)
         copied += 1
     await db.commit()
+    for recipe_id in to_analyze:
+        nutrition_auto.schedule(recipe_id)
     return copied, len(recipes) - copied
 
 

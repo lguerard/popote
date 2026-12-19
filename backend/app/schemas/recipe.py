@@ -141,6 +141,9 @@ class RecipeOut(RecipeBase):
     translation: "RecipeTranslation | None" = None
     # Traduction en cours en arrière-plan : le client relit la fiche.
     translation_pending: bool = False
+    # Valeurs nutritionnelles en attente d'estimation automatique
+    # (services/nutrition_auto.py) : le client relit la fiche.
+    nutrition_pending: bool = False
 
     model_config = {"from_attributes": True}
 

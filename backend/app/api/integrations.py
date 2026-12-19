@@ -30,6 +30,7 @@ from ..database import get_db
 from ..deps import current_user
 from ..models.recipe import ExtractionStatus, Recipe
 from ..models.user import User, UserStatus
+from ..services import nutrition_auto
 from ..services.nutrition_service import _number
 from .recipes import _fold_text
 
@@ -67,6 +68,10 @@ class IntegrationsOut(BaseModel):
     # n'apparaîtront qu'une fois leurs valeurs estimées.
     recipes_with_nutrition: int
     recipes_without_nutrition: int
+    # Analyse automatique (services/nutrition_auto.py) : active, et combien
+    # de recettes du compte attendent leur estimation.
+    auto_analysis: bool
+    analysis_pending: int
 
 
 class NewTokenOut(TokenInfo):
@@ -86,10 +91,9 @@ def _token_info(user: User) -> TokenInfo | None:
 
 def kcal(nutrition) -> float | None:
     """Calories par portion d'une recette, ou None si inconnues ou nulles."""
-    if not isinstance(nutrition, dict):
+    if not nutrition_auto.has_nutrition(nutrition):
         return None
-    value = _number(nutrition.get("calories"))
-    return value if value else None
+    return _number(nutrition.get("calories"))
 
 
 async def _done_recipes(db: AsyncSession, user_id) -> list[Recipe]:
@@ -107,6 +111,8 @@ async def integrations(db: AsyncSession = Depends(get_db), user: User = Depends(
         token=_token_info(user),
         recipes_with_nutrition=with_nutrition,
         recipes_without_nutrition=len(recipes) - with_nutrition,
+        auto_analysis=nutrition_auto.enabled(),
+        analysis_pending=sum(1 for r in recipes if nutrition_auto.is_pending(r.id) and not kcal(r.nutrition)),
     )
 
 

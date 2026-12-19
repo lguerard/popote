@@ -46,6 +46,13 @@ export default function Applis() {
 
   const charger = () => getIntegrations().then(setEtat).catch(() => setErreur(t('applis.loadFailed')))
   useEffect(() => { charger() }, [])
+  // Estimation automatique en cours : le décompte avance tout seul.
+  const enAttente = etat?.analysis_pending > 0
+  useEffect(() => {
+    if (!enAttente) return
+    const minuterie = setInterval(charger, 15000)
+    return () => clearInterval(minuterie)
+  }, [enAttente])
 
   const creer = async () => {
     if (etat?.token && !window.confirm(t('applis.replaceConfirm'))) return
@@ -96,11 +103,16 @@ export default function Applis() {
           <>
             <div className="text-sm rounded-lg p-3 bg-orange-50 text-orange-900 space-y-1">
               <p>{t(etat.recipes_with_nutrition > 1 ? 'applis.visibleMany' : 'applis.visibleOne', { n: etat.recipes_with_nutrition })}</p>
-              {etat.recipes_without_nutrition > 0 && (
+              {enAttente && (
                 <p className="text-orange-700">
-                  {t(etat.recipes_without_nutrition > 1 ? 'applis.hiddenMany' : 'applis.hiddenOne', { n: etat.recipes_without_nutrition })}
+                  {t(etat.analysis_pending > 1 ? 'applis.pendingMany' : 'applis.pendingOne', { n: etat.analysis_pending })}
                 </p>
               )}
+              {etat.recipes_without_nutrition - (etat.analysis_pending || 0) > 0 && (() => {
+                const n = etat.recipes_without_nutrition - (etat.analysis_pending || 0)
+                const cle = etat.auto_analysis ? 'applis.leftover' : 'applis.hidden'
+                return <p className="text-orange-700">{t(`${cle}${n > 1 ? 'Many' : 'One'}`, { n })}</p>
+              })()}
             </div>
 
             <Champ label={t('applis.address')} valeur={adresseMealie()} />

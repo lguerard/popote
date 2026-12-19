@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     # Tâches courtes (nutrition, description du plat pour l'image) : plus
     # rapide et bien moins cher, largement suffisant pour quelques lignes.
     claude_fast_model: str = "claude-haiku-5-5"
+    # Estime tout seul les valeurs nutritionnelles des recettes qui n'en ont
+    # pas (au démarrage, puis à chaque ajout) : services/nutrition_auto.py.
+    auto_nutrition: bool = True
     secret_key: str = "changeme"
     # large-v3-turbo : décodeur réduit (4 couches au lieu de 32), plusieurs
     # fois plus rapide que large-v3 pour une précision très proche, ~1 Go
