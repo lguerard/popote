@@ -1,6 +1,12 @@
+import os
 import sys
 import types
 from pathlib import Path
+
+# Pas d'analyse nutritionnelle automatique en arrière-plan pendant les tests
+# (elle appellerait le modèle) : tests/test_nutrition_auto.py l'active
+# lui-même, avec un faux modèle.
+os.environ.setdefault("AUTO_NUTRITION", "false")
 
 # `app.*` importable sans installer le backend comme paquet.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))

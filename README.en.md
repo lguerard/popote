@@ -32,7 +32,8 @@ The app and the recipes it produces are in French.
 - Filters: category, preparation time, source, favourites
 - Prominent link to the source video or website
 - Duplicate detection when adding
-- Nutrition analysis per serving (AI)
+- Nutrition analysis per serving (AI), automatic: at startup for recipes
+  that have none, then for each new recipe (`AUTO_NUTRITION`)
 - Personal notes per recipe
 - Android app: light theme, dark theme or the phone's; Material You colours
   (wallpaper, Android 12+), Popote orange or a colour of your choice
@@ -85,6 +86,11 @@ lasts as long as the app session. Timeouts: see
   needed
 - **To MyFitnessPal**: link importable through "Import from the Web" (page
   with schema.org/Recipe data), or an ingredient list to paste
+- **To NutriTrace**: account menu → "Connected apps". A read-only token (that
+  you can revoke) and the address `https://<popote>/api/mealie`, to paste into
+  NutriTrace's Mealie source: recipes that have nutrition values show up in
+  its food search, 1 serving = the values Popote estimated. Popote answers in
+  the Mealie API format, read-only (`backend/app/api/integrations.py`)
 
 ### Achievements
 
@@ -233,6 +239,7 @@ For the full deployment with Cloudflare Tunnel and external access, see
 | `CLAUDE_API_KEY` | *(empty)* | If set, Claude **replaces** Ollama for every AI task (it is not a fallback) |
 | `CLAUDE_MODEL` | `claude-sonnet-5-5` | Claude model: recipe extraction and photo reading |
 | `CLAUDE_FAST_MODEL` | `claude-haiku-5-5` | Claude model for short tasks: nutrition, dish description |
+| `AUTO_NUTRITION` | `true` | Estimates nutrition values by itself for recipes that have none, one at a time and never during an extraction (`false`: only the "Analyze" button) |
 | `WHISPER_MODEL` | `large-v3-turbo` | Whisper model |
 | `WHISPER_COMPUTE_TYPE` | `int8_float16` | Whisper precision on the GPU (`float16` possible) |
 | `WHISPER_IDLE_UNLOAD_SECONDS` | `300` | Unloads the CPU Whisper model after this idle time (on GPU: after each video) |

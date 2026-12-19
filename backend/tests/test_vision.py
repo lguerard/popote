@@ -116,7 +116,7 @@ def test_claude_ocr_failure_falls_back_to_tesseract(monkeypatch):
 
 class _FakeRecipe:
     def __init__(self):
-        for field in ("owner_id", "source_type", "title", "ingredients", "steps", "thumbnail_url", "error_msg"):
+        for field in ("id", "owner_id", "source_type", "title", "ingredients", "steps", "thumbnail_url", "error_msg"):
             setattr(self, field, None)
 
 

@@ -18,6 +18,9 @@ import { useAuth } from '../auth'
 import { libelleCategorie } from '../i18n'
 import { contenuAffiche, DELAI_RELECTURE_TRADUCTION } from '../contenuRecette'
 
+// Estimation automatique des valeurs nutritionnelles : quelques secondes à une minute.
+const DELAI_RELECTURE_NUTRITION = 10000
+
 const SOURCE_ICONS = { video: '🎬', web: '🌐', text: '📝', manual: '✏️' }
 const SOURCE_LABELS = { video: 'detail.source.video', web: 'detail.source.web', text: 'detail.source.text', manual: 'detail.source.manual' }
 
@@ -82,9 +85,11 @@ export default function DetailRecette() {
     queryFn: () => getRecipe(id),
     // Réextraction en cours : on suit sa progression jusqu'à la fin. Même
     // chose pour une traduction lancée en arrière-plan par le serveur.
+    // Idem pour les valeurs nutritionnelles estimées automatiquement.
     refetchInterval: (query) => (
       query.state.data?.reextracting ? 2000
-        : query.state.data?.translation_pending ? DELAI_RELECTURE_TRADUCTION : false
+        : query.state.data?.translation_pending ? DELAI_RELECTURE_TRADUCTION
+          : query.state.data?.nutrition_pending ? DELAI_RELECTURE_NUTRITION : false
     ),
   })
 
@@ -331,7 +336,9 @@ export default function DetailRecette() {
             ))}
           </div>
         ) : (
-          <p className="text-sm text-gray-400">{t('detail.nutritionHint')}</p>
+          <p className="text-sm text-gray-400">
+            {recipe.nutrition_pending ? t('detail.nutritionPending') : t('detail.nutritionHint')}
+          </p>
         )}
       </section>
 
