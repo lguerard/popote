@@ -68,6 +68,12 @@ _MIGRATIONS = (
     # Traductions du contenu des recettes, mises en cache pour les comptes
     # en anglais (services/translation_service.py).
     "ALTER TABLE recipes ADD COLUMN IF NOT EXISTS translations JSONB",
+    # Jeton de lecture pour une autre appli (api/integrations.py).
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS api_token_hash VARCHAR(64)",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS api_token_hint VARCHAR(8)",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS api_token_created_at TIMESTAMPTZ",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS api_token_used_at TIMESTAMPTZ",
+    "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_api_token_hash ON users (api_token_hash)",
     # Un serveur sans aucun administrateur ne peut plus valider personne :
     # le compte le plus ancien le devient. Sans effet des qu'il en existe un.
     "UPDATE users SET is_admin = true WHERE id = ("

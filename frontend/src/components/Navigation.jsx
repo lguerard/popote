@@ -14,7 +14,7 @@ const NAV = [
   { to: '/succes', label: 'nav.achievements', emoji: '🏆' },
 ]
 
-// Menu du bouton de compte : passkeys et déconnexion.
+// Menu du bouton de compte : passkeys, applis connectées et déconnexion.
 function MenuCompte() {
   const { user, deconnexion, t } = useAuth()
   const [ouvert, setOuvert] = useState(false)
@@ -136,6 +136,15 @@ function MenuCompte() {
             <p className="text-xs text-gray-400 mt-2">{t('passkeys.unsupported')}</p>
           )}
           {erreur && <p className="text-xs text-red-600 bg-red-50 rounded-lg px-2 py-1 mt-2">{erreur}</p>}
+
+          <Link
+            to="/applis"
+            onClick={() => setOuvert(false)}
+            className="mt-4 flex items-center justify-between rounded-lg px-2 py-1.5 text-gray-700 hover:bg-orange-50 hover:text-orange-700"
+          >
+            <span>🔌 {t('applis.menu')}</span>
+            <span className="text-gray-400">›</span>
+          </Link>
 
           <button
             onClick={deconnexion}

@@ -85,6 +85,11 @@ lasts as long as the app session. Timeouts: see
   needed
 - **To MyFitnessPal**: link importable through "Import from the Web" (page
   with schema.org/Recipe data), or an ingredient list to paste
+- **To NutriTrace**: account menu → "Connected apps". A read-only token (that
+  you can revoke) and the address `https://<popote>/api/mealie`, to paste into
+  NutriTrace's Mealie source: recipes that have nutrition values show up in
+  its food search, 1 serving = the values Popote estimated. Popote answers in
+  the Mealie API format, read-only (`backend/app/api/integrations.py`)
 
 ### Achievements
 

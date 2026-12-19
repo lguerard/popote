@@ -20,6 +20,7 @@ from .api.achievements import router as achievements_router
 from .api.sharing import router as sharing_router
 from .api.backup import router as backup_router
 from .api.assistant import router as assistant_router
+from .api.integrations import mealie_router, router as integrations_router
 from .services.llm_service import ensure_model_available
 from .services.achievement_service import init_achievements
 from .services.web_scraper import close_browser
@@ -116,6 +117,9 @@ app.include_router(public_router, prefix="/api")
 app.include_router(sharing_router, prefix="/api")
 app.include_router(backup_router, prefix="/api")
 app.include_router(assistant_router, prefix="/api")
+app.include_router(integrations_router, prefix="/api")
+# NutriTrace lit les recettes comme chez Mealie : adresse <popote>/api/mealie
+app.include_router(mealie_router, prefix="/api")
 
 
 @app.get("/api/health")

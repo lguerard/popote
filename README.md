@@ -84,6 +84,12 @@ fiche recette ; la conversation y dure le temps de la session de l'appli. Délai
 - **Par lien public** : une recette, un carnet ou la liste de courses, sans compte
 - **Vers MyFitnessPal** : lien importable par « Importer depuis le Web »
   (page avec données schema.org/Recipe), ou liste d'ingrédients à coller
+- **Vers NutriTrace** : menu du compte → « Applis connectées ». Un jeton de
+  lecture (révocable) et l'adresse `https://<popote>/api/mealie` à coller dans
+  la source Mealie de NutriTrace : les recettes qui ont leurs valeurs
+  nutritionnelles apparaissent dans sa recherche d'aliments, 1 portion = les
+  valeurs estimées par Popote. Popote répond au format de l'API Mealie, en
+  lecture seule (`backend/app/api/integrations.py`)
 
 ### Succès (achievements)
 
