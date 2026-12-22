@@ -1,8 +1,8 @@
 package com.popote.ui.components
 
-/** Durée totale (secondes) citée dans une étape : « cuire 10 min », « 1 h 30 »… */
+/** Durée totale (secondes) citée dans une étape : « cuire 10 min », « 1 heure », « 2 hours »… */
 fun parseStepSeconds(text: String): Int? {
-    val re = Regex("""(\d+)\s*(heures?|h\b|min(?:ute)?s?|sec(?:onde)?s?)""", RegexOption.IGNORE_CASE)
+    val re = Regex("""(\d+)\s*(heures?|hours?|hrs?\b|h\b|min(?:ute)?s?|sec(?:onde)?s?)""", RegexOption.IGNORE_CASE)
     var total = 0
     var found = false
     re.findAll(text).forEach { m ->
@@ -26,11 +26,4 @@ fun formatSeconds(sec: Int): String {
         h > 0 -> "%dh%02d:%02d".format(h, m, s)
         else -> "%d:%02d".format(m, s)
     }
-}
-
-/** « 2026-09-25 » → « 25/09/2026 ». */
-fun formatIsoDate(iso: String?): String {
-    if (iso.isNullOrBlank()) return ""
-    val parts = iso.take(10).split("-")
-    return if (parts.size == 3) "${parts[2]}/${parts[1]}/${parts[0]}" else iso
 }

@@ -1,5 +1,7 @@
 package com.popote.ui.screens
 
+import com.popote.data.Langue
+import com.popote.data.tr
 import android.app.Application
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -31,7 +33,6 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.util.Locale
 
 class MealPlannerViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = RecipeRepository(app)
@@ -64,7 +65,7 @@ class MealPlannerViewModel(app: Application) : AndroidViewModel(app) {
                 val fmt = DateTimeFormatter.ISO_LOCAL_DATE
                 _plans.value = repo.getMealPlans(dates.first().format(fmt), dates.last().format(fmt))
                 _error.value = null
-            } catch (e: Exception) { _error.value = e.message ?: "Erreur de connexion" }
+            } catch (e: Exception) { _error.value = e.message ?: tr("Erreur de connexion") }
         }
     }
 
@@ -139,18 +140,18 @@ fun MealPlannerScreen(
     LaunchedEffect(picker) { if (picker != null) vm.loadRecipes(pickerSearch) }
     LaunchedEffect(pickerSearch) { if (picker != null) vm.loadRecipes(pickerSearch) }
 
-    val MEALS = listOf("petit-déjeuner" to "☕ Matin", "déjeuner" to "🍽️ Midi", "dîner" to "🌙 Soir", "snack" to "🥨 Snack")
+    val MEALS = listOf("petit-déjeuner" to tr("☕ Matin"), "déjeuner" to tr("🍽️ Midi"), "dîner" to tr("🌙 Soir"), "snack" to tr("🥨 Snack"))
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("📅 Planning") },
+                title = { Text(tr("📅 Planning")) },
                 actions = {
                     IconButton(onClick = { askReplace = true }, enabled = plans.isNotEmpty()) {
-                        Icon(Icons.Default.ShoppingCart, "Courses de la semaine")
+                        Icon(Icons.Default.ShoppingCart, tr("Courses de la semaine"))
                     }
                     TextButton(onClick = vm::prevWeek) { Text("←") }
-                    TextButton(onClick = vm::thisWeek) { Text("Auj.") }
+                    TextButton(onClick = vm::thisWeek) { Text(tr("Auj.")) }
                     TextButton(onClick = vm::nextWeek) { Text("→") }
                 },
             )
@@ -164,7 +165,7 @@ fun MealPlannerScreen(
             ) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(message!!, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = vm::clearMessage) { Text("OK") }
+                    TextButton(onClick = vm::clearMessage) { Text(tr("OK")) }
                 }
             }
         }
@@ -175,7 +176,7 @@ fun MealPlannerScreen(
             ) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(error!!, Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = vm::retry) { Text("Réessayer") }
+                    TextButton(onClick = vm::retry) { Text(tr("Réessayer")) }
                 }
             }
         }
@@ -197,7 +198,7 @@ fun MealPlannerScreen(
                     val isToday = day == LocalDate.now()
                     Box(Modifier.height(56.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.FRENCH).replaceFirstChar { it.uppercase() },
+                            Text(day.dayOfWeek.getDisplayName(TextStyle.SHORT, Langue.locale).replaceFirstChar { it.uppercase() },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                             Text("${day.dayOfMonth}/${day.monthValue}",
@@ -218,17 +219,17 @@ fun MealPlannerScreen(
                                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(plan.recipe_title ?: "Recette", style = MaterialTheme.typography.labelSmall,
+                                            Text(plan.recipe_title ?: tr("Recette"), style = MaterialTheme.typography.labelSmall,
                                                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f).padding(4.dp))
                                             IconButton(onClick = { vm.removeMeal(plan.id) }, modifier = Modifier.size(24.dp)) {
-                                                Icon(Icons.Default.Close, "Retirer ce repas", modifier = Modifier.size(12.dp))
+                                                Icon(Icons.Default.Close, tr("Retirer ce repas"), modifier = Modifier.size(12.dp))
                                             }
                                         }
                                     }
                                 }
                                 IconButton(onClick = { picker = Pair(day, mealType); pickerSearch = "" }, modifier = Modifier.size(24.dp)) {
-                                    Icon(Icons.Default.Add, "Ajouter un repas", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Icon(Icons.Default.Add, tr("Ajouter un repas"), modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -242,16 +243,16 @@ fun MealPlannerScreen(
     if (askReplace) {
         AlertDialog(
             onDismissRequest = { askReplace = false },
-            title = { Text("Courses de la semaine") },
-            text = { Text("Générer la liste avec les ingrédients de tous les repas de cette semaine ?") },
+            title = { Text(tr("Courses de la semaine")) },
+            text = { Text(tr("Générer la liste avec les ingrédients de tous les repas de cette semaine ?")) },
             confirmButton = {
                 Button(onClick = { askReplace = false; vm.weeklyShopping(replace = true, onDone = onShoppingReady) }) {
-                    Text("Remplacer la liste")
+                    Text(tr("Remplacer la liste"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { askReplace = false; vm.weeklyShopping(replace = false, onDone = onShoppingReady) }) {
-                    Text("Ajouter à la liste")
+                    Text(tr("Ajouter à la liste"))
                 }
             },
         )
@@ -261,23 +262,23 @@ fun MealPlannerScreen(
     if (picker != null) {
         AlertDialog(
             onDismissRequest = { picker = null },
-            title = { Text("Ajouter une recette") },
+            title = { Text(tr("Ajouter une recette")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = pickerSearch, onValueChange = { pickerSearch = it },
-                        placeholder = { Text("Rechercher…") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        placeholder = { Text(tr("Rechercher…")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     LazyColumn(Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         items(recipes, key = { it.id }) { r ->
                             TextButton(onClick = { picker?.let { (d, m) -> vm.addMeal(d, m, r) }; picker = null },
                                 modifier = Modifier.fillMaxWidth()) {
-                                Text(r.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(r.affichee().title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = { picker = null }) { Text("Fermer") } },
+            dismissButton = { TextButton(onClick = { picker = null }) { Text(tr("Fermer")) } },
         )
     }
 }

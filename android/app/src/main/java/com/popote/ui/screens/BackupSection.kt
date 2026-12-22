@@ -1,5 +1,7 @@
 package com.popote.ui.screens
 
+import com.popote.data.tr
+import com.popote.data.pluriel
 import android.app.Application
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -37,22 +39,22 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun export(uri: Uri) = launchAction("Préparation de la sauvegarde…") {
+    fun export(uri: Uri) = launchAction(tr("Préparation de la sauvegarde…")) {
         repo.downloadBackup(uri)
-        "✓ Sauvegarde enregistrée."
+        tr("✓ Sauvegarde enregistrée.")
     }
 
-    fun restore(uri: Uri) = launchAction("Restauration…") { describe(repo.importBackup(uri)) }
+    fun restore(uri: Uri) = launchAction(tr("Restauration…")) { describe(repo.importBackup(uri)) }
 
     private fun describe(r: RestoreReport): String {
-        fun plural(n: Int, word: String) = "$n $word${if (n > 1) "s" else ""}"
+        fun plural(n: Int, word: String) = "$n ${tr(word)}${pluriel(n)}"
         return buildString {
-            append("✓ ${plural(r.recipes_added, "recette")} ajoutée${if (r.recipes_added > 1) "s" else ""}")
+            append(tr("✓ {0} ajoutée{1}", plural(r.recipes_added, "recette"), pluriel(r.recipes_added)))
             if (r.images > 0) append(" (${plural(r.images, "image")})")
             if (r.collections_added > 0) append(", ${plural(r.collections_added, "carnet")}")
             append(".")
-            if (r.recipes_skipped > 0) append("\n${plural(r.recipes_skipped, "recette")} déjà présente${if (r.recipes_skipped > 1) "s" else ""}, non dupliquée${if (r.recipes_skipped > 1) "s" else ""}.")
-            if (r.invalid > 0) append("\n${plural(r.invalid, "élément")} illisible${if (r.invalid > 1) "s" else ""} ignoré${if (r.invalid > 1) "s" else ""}.")
+            if (r.recipes_skipped > 0) append(tr("\n{0} déjà présente{1}, non dupliquée{2}.", plural(r.recipes_skipped, "recette"), pluriel(r.recipes_skipped), pluriel(r.recipes_skipped)))
+            if (r.invalid > 0) append(tr("\n{0} illisible{1} ignoré{2}.", plural(r.invalid, "élément"), pluriel(r.invalid), pluriel(r.invalid)))
         }
     }
 }
@@ -70,10 +72,10 @@ fun BackupSection(vm: BackupViewModel = viewModel()) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Sauvegarde", style = MaterialTheme.typography.titleLarge)
+        Text(tr("Sauvegarde"), style = MaterialTheme.typography.titleLarge)
         Text(
-            "Toutes vos recettes dans un fichier .zip : contenu, images, notes, favoris, avis, historique et carnets. " +
-                "La restauration ajoute les recettes sans dupliquer celles que vous avez déjà.",
+            tr("Toutes vos recettes dans un fichier .zip : contenu, images, notes, favoris, avis, historique et carnets. ") +
+                tr("La restauration ajoute les recettes sans dupliquer celles que vous avez déjà."),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -81,12 +83,12 @@ fun BackupSection(vm: BackupViewModel = viewModel()) {
             onClick = { exportTo.launch("popote-sauvegarde-${LocalDate.now()}.zip") },
             enabled = busy == null,
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Exporter mes recettes") }
+        ) { Text(tr("Exporter mes recettes")) }
         OutlinedButton(
             onClick = { restoreFrom.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
             enabled = busy == null,
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Restaurer une sauvegarde") }
+        ) { Text(tr("Restaurer une sauvegarde")) }
         busy?.let { label ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)

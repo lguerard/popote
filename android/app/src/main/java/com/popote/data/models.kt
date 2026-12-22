@@ -37,9 +37,37 @@ data class Recipe(
     val thumbnail_error: String? = null,
     // Recette reçue d'un autre compte : son nom, pour le badge.
     val shared_by_name: String? = null,
+    // Contenu traduit dans la langue du compte, pour l'affichage seulement
+    // (voir affichee()) ; absent quand la recette est déjà dans cette langue.
+    val translation: RecipeTranslation? = null,
+    val translation_pending: Boolean = false,
 ) {
     val totalTime get() = (prep_time ?: 0) + (cook_time ?: 0)
+
+    /**
+     * La recette telle qu'elle s'affiche : traduite si le serveur a fourni une
+     * traduction. Jamais pour le formulaire de modification ni pour ce qui
+     * repart au serveur : la traduction remplacerait l'original.
+     */
+    fun affichee(): Recipe {
+        val t = translation ?: return this
+        return copy(
+            title = t.title ?: title,
+            description = t.description ?: description,
+            ingredients = t.ingredients ?: ingredients,
+            steps = t.steps ?: steps,
+            tags = t.tags ?: tags,
+        )
+    }
 }
+
+data class RecipeTranslation(
+    val title: String?,
+    val description: String?,
+    val ingredients: List<Ingredient>?,
+    val steps: List<Step>?,
+    val tags: List<String>?,
+)
 
 // ── Partage avec d'autres comptes ────────────────────────────────────────────
 
@@ -190,5 +218,5 @@ data class BatchExtractionResponse(
 )
 
 data class LoginRequest(val email: String, val password: String)
-data class AuthUser(val id: String, val email: String, val display_name: String)
+data class AuthUser(val id: String, val email: String, val display_name: String, val language: String? = null)
 data class LoginResponse(val access_token: String, val user: AuthUser)

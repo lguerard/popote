@@ -1,5 +1,6 @@
 package com.popote.ui.viewmodels
 
+import com.popote.data.tr
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -111,15 +112,25 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     val serverUrl = repo.serverUrl.stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
+    private var premierChargement = true
+
     init {
         viewModelScope.launch {
             combine(_search.debounce(400), _category, _maxTime, _history, _sort) { _, _, _, _, _ -> Unit }
                 .collect { load() }
         }
+        // Autre langue de compte : le serveur renvoie d'autres traductions.
+        viewModelScope.launch { repo.langue.drop(1).collect { load() } }
     }
 
     fun load(pullToRefresh: Boolean = false) {
         viewModelScope.launch {
+            // Au démarrage, la copie du téléphone tout de suite : loin de la
+            // maison, un serveur injoignable met 15 s à se déclarer.
+            if (premierChargement) {
+                premierChargement = false
+                repo.recettesGardees()?.let { _recipes.value = it }
+            }
             if (pullToRefresh) _refreshing.value = true
             // Pas de grand spinner quand une liste est déjà affichée : elle
             // reste visible le temps de la mise à jour.
@@ -160,7 +171,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 repo.deleteRecipe(id)
                 _recipes.value = _recipes.value.filter { it.id != id }
             } catch (e: Exception) {
-                _error.value = "Erreur lors de la suppression"
+                _error.value = tr("Erreur lors de la suppression")
             }
         }
     }

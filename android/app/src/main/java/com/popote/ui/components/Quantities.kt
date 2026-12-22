@@ -1,6 +1,7 @@
 package com.popote.ui.components
 
 import com.popote.data.Ingredient
+import com.popote.data.Langue
 import java.text.Normalizer
 import kotlin.math.abs
 import kotlin.math.floor
@@ -70,7 +71,7 @@ fun scaleFor(original: String?, target: String?): Double? {
 /** « ×1,5 », « ×1,67 » : multiplicateur lisible, deux décimales au plus. */
 fun formatScale(scale: Double): String {
     val rounded = (scale * 100).roundToInt() / 100.0
-    val text = if (rounded % 1.0 == 0.0) rounded.toInt().toString() else rounded.toString().replace('.', ',')
+    val text = if (rounded % 1.0 == 0.0) rounded.toInt().toString() else rounded.toString().replace('.', if (Langue.anglais) '.' else ',')
     return "×$text"
 }
 

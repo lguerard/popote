@@ -1,5 +1,6 @@
 package com.popote.ui.screens
 
+import com.popote.data.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -126,13 +127,13 @@ fun RecipeEditScreen(
     if (confirmLeave) {
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
-            title = { Text("Abandonner les modifications ?") },
-            text = { Text("Les changements non enregistrés seront perdus.") },
+            title = { Text(tr("Abandonner les modifications ?")) },
+            text = { Text(tr("Les changements non enregistrés seront perdus.")) },
             confirmButton = {
-                TextButton(onClick = { confirmLeave = false; onCancel() }) { Text("Abandonner") }
+                TextButton(onClick = { confirmLeave = false; onCancel() }) { Text(tr("Abandonner")) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmLeave = false }) { Text("Continuer") }
+                TextButton(onClick = { confirmLeave = false }) { Text(tr("Continuer")) }
             },
         )
     }
@@ -140,15 +141,15 @@ fun RecipeEditScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Modifier la recette") },
+                title = { Text(tr("Modifier la recette")) },
                 navigationIcon = {
-                    IconButton(onClick = ::leave) { Icon(Icons.Default.Close, "Annuler") }
+                    IconButton(onClick = ::leave) { Icon(Icons.Default.Close, tr("Annuler")) }
                 },
                 actions = {
                     if (saving) {
                         CircularProgressIndicator(modifier = Modifier.padding(end = 16.dp).size(24.dp), strokeWidth = 2.dp)
                     } else {
-                        TextButton(onClick = ::save, enabled = titleOk) { Text("Enregistrer") }
+                        TextButton(onClick = ::save, enabled = titleOk) { Text(tr("Enregistrer")) }
                     }
                 },
             )
@@ -169,7 +170,7 @@ fun RecipeEditScreen(
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 style = MaterialTheme.typography.bodySmall,
                             )
-                            IconButton(onClick = onDismissError) { Icon(Icons.Default.Close, "Fermer") }
+                            IconButton(onClick = onDismissError) { Icon(Icons.Default.Close, tr("Fermer")) }
                         }
                     }
                 }
@@ -179,9 +180,9 @@ fun RecipeEditScreen(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { edit { title = it.take(500) } },
-                    label = { Text("Nom de la recette") },
+                    label = { Text(tr("Nom de la recette")) },
                     isError = !titleOk,
-                    supportingText = if (titleOk) null else { { Text("Le nom est obligatoire.") } },
+                    supportingText = if (titleOk) null else { { Text(tr("Le nom est obligatoire.")) } },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -190,7 +191,7 @@ fun RecipeEditScreen(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { edit { description = it } },
-                    label = { Text("Description") },
+                    label = { Text(tr("Description")) },
                     minLines = 2,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth(),
@@ -198,24 +199,24 @@ fun RecipeEditScreen(
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumberField("Portions", servings, { edit { servings = digits(it, 4) } }, Modifier.weight(1f))
-                    NumberField("Prép. (min)", prep, { edit { prep = digits(it, 5) } }, Modifier.weight(1f))
-                    NumberField("Cuisson (min)", cook, { edit { cook = digits(it, 5) } }, Modifier.weight(1f))
+                    NumberField(tr("Portions"), servings, { edit { servings = digits(it, 4) } }, Modifier.weight(1f))
+                    NumberField(tr("Prép. (min)"), prep, { edit { prep = digits(it, 5) } }, Modifier.weight(1f))
+                    NumberField(tr("Cuisson (min)"), cook, { edit { cook = digits(it, 5) } }, Modifier.weight(1f))
                 }
             }
             item {
                 OutlinedTextField(
                     value = tags,
                     onValueChange = { edit { tags = it } },
-                    label = { Text("Tags") },
-                    placeholder = { Text("facile, végétarien, rapide") },
-                    supportingText = { Text("Séparés par des virgules") },
+                    label = { Text(tr("Tags")) },
+                    placeholder = { Text(tr("facile, végétarien, rapide")) },
+                    supportingText = { Text(tr("Séparés par des virgules")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
 
-            item { SectionTitle("Ingrédients") }
+            item { SectionTitle(tr("Ingrédients")) }
             itemsIndexed(ingredients, key = { _, d -> d.key }) { i, ing ->
                 if (ing.isSection) {
                     SectionRow(
@@ -233,13 +234,13 @@ fun RecipeEditScreen(
             }
             item {
                 AddButtons(
-                    label = "Ajouter un ingrédient",
+                    label = tr("Ajouter un ingrédient"),
                     onAdd = { edit { ingredients.add(IngredientDraft(newKey())) } },
                     onAddSection = { edit { ingredients.add(IngredientDraft(newKey(), isSection = true)) } },
                 )
             }
 
-            item { SectionTitle("Étapes") }
+            item { SectionTitle(tr("Étapes")) }
             itemsIndexed(steps, key = { _, d -> d.key }) { i, step ->
                 if (step.isSection) {
                     SectionRow(
@@ -262,7 +263,7 @@ fun RecipeEditScreen(
             }
             item {
                 AddButtons(
-                    label = "Ajouter une étape",
+                    label = tr("Ajouter une étape"),
                     onAdd = { edit { steps.add(StepDraft(newKey())) } },
                     onAddSection = { edit { steps.add(StepDraft(newKey(), isSection = true)) } },
                 )
@@ -273,7 +274,7 @@ fun RecipeEditScreen(
                     onClick = ::save,
                     enabled = titleOk && !saving,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                ) { Text(if (saving) "Enregistrement…" else "Enregistrer les modifications") }
+                ) { Text(if (saving) tr("Enregistrement…") else tr("Enregistrer les modifications")) }
             }
         }
     }
@@ -308,7 +309,7 @@ private fun AddButtons(label: String, onAdd: () -> Unit, onAddSection: () -> Uni
         TextButton(onClick = onAddSection) {
             Icon(Icons.Default.Title, null)
             Spacer(Modifier.width(4.dp))
-            Text("Section")
+            Text(tr("Section"))
         }
     }
 }
@@ -320,8 +321,8 @@ private fun SectionRow(title: String, onChange: (String) -> Unit, onRemove: () -
         OutlinedTextField(
             value = title,
             onValueChange = { onChange(it.take(100)) },
-            label = { Text("Section") },
-            placeholder = { Text("Pâte, garniture, sauce…") },
+            label = { Text(tr("Section")) },
+            placeholder = { Text(tr("Pâte, garniture, sauce…")) },
             singleLine = true,
             textStyle = MaterialTheme.typography.titleSmall.copy(
                 fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
@@ -330,7 +331,7 @@ private fun SectionRow(title: String, onChange: (String) -> Unit, onRemove: () -
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onRemove) {
-            Icon(Icons.Default.Delete, "Supprimer la section", tint = MaterialTheme.colorScheme.error)
+            Icon(Icons.Default.Delete, tr("Supprimer la section"), tint = MaterialTheme.colorScheme.error)
         }
     }
 }
@@ -365,7 +366,7 @@ private fun IngredientRow(ing: IngredientDraft, onChange: (IngredientDraft) -> U
                 OutlinedTextField(
                     value = ing.quantity,
                     onValueChange = { onChange(ing.copy(quantity = it)) },
-                    label = { Text("Qté") },
+                    label = { Text(tr("Qté")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.weight(0.8f),
@@ -373,26 +374,26 @@ private fun IngredientRow(ing: IngredientDraft, onChange: (IngredientDraft) -> U
                 OutlinedTextField(
                     value = ing.unit,
                     onValueChange = { onChange(ing.copy(unit = it)) },
-                    label = { Text("Unité") },
+                    label = { Text(tr("Unité")) },
                     singleLine = true,
                     modifier = Modifier.weight(0.9f),
                 )
                 IconButton(onClick = onRemove) {
-                    Icon(Icons.Default.Delete, "Supprimer l'ingrédient", tint = MaterialTheme.colorScheme.error)
+                    Icon(Icons.Default.Delete, tr("Supprimer l'ingrédient"), tint = MaterialTheme.colorScheme.error)
                 }
             }
             OutlinedTextField(
                 value = ing.name,
                 onValueChange = { onChange(ing.copy(name = it)) },
-                label = { Text("Ingrédient") },
+                label = { Text(tr("Ingrédient")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
             )
             OutlinedTextField(
                 value = ing.notes,
                 onValueChange = { onChange(ing.copy(notes = it)) },
-                label = { Text("Précision (facultatif)") },
-                placeholder = { Text("haché, à température ambiante…") },
+                label = { Text(tr("Précision (facultatif)")) },
+                placeholder = { Text(tr("haché, à température ambiante…")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
             )
@@ -429,13 +430,13 @@ private fun StepRow(
         )
         Column {
             IconButton(onClick = { onMove(-1) }, enabled = canMoveUp, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.KeyboardArrowUp, "Monter l'étape")
+                Icon(Icons.Default.KeyboardArrowUp, tr("Monter l'étape"))
             }
             IconButton(onClick = { onMove(1) }, enabled = canMoveDown, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.KeyboardArrowDown, "Descendre l'étape")
+                Icon(Icons.Default.KeyboardArrowDown, tr("Descendre l'étape"))
             }
             IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.Delete, "Supprimer l'étape", tint = MaterialTheme.colorScheme.error)
+                Icon(Icons.Default.Delete, tr("Supprimer l'étape"), tint = MaterialTheme.colorScheme.error)
             }
         }
     }

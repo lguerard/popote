@@ -1,5 +1,11 @@
 package com.popote
 
+import coil.Coil
+import coil.ImageLoader
+import androidx.lifecycle.lifecycleScope
+import com.popote.data.Langue
+import com.popote.data.tr
+import kotlinx.coroutines.launch
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -65,6 +71,11 @@ class MainActivity : ComponentActivity() {
         // Pas relu après une rotation : l'import aurait été relancé.
         if (savedInstanceState == null) sharedText = readShare(intent)
         val repo = RecipeRepository(applicationContext)
+        // Images relues depuis le téléphone sans redemander au serveur : hors
+        // ligne, elles restent affichées. Une image changée change d'adresse
+        // (save_thumbnail_bytes côté serveur).
+        Coil.setImageLoader(ImageLoader.Builder(applicationContext).respectCacheHeaders(false).build())
+        lifecycleScope.launch { repo.langue.collect { if (it == "fr" || it == "en") Langue.code = it } }
 
         setContent {
             // Thème choisi dans les paramètres (clair / sombre / système, couleurs).
@@ -84,6 +95,7 @@ class MainActivity : ComponentActivity() {
             }
             PopoteTheme(theme) {
                 val loggedIn by repo.isLoggedIn.collectAsState(initial = null)
+                LaunchedEffect(loggedIn) { if (loggedIn == true) repo.relireLangue() }
                 when (loggedIn) {
                     null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
@@ -128,11 +140,11 @@ class MainActivity : ComponentActivity() {
         }
 
         val tabs = listOf(
-            NavItem("home", "Recettes", Icons.Default.MenuBook),
-            NavItem("fridge", "Frigo", Icons.Default.Kitchen),
-            NavItem("planning", "Planning", Icons.Default.CalendarMonth),
-            NavItem("shopping", "Courses", Icons.Default.ShoppingCart),
-            NavItem("collections", "Carnets", Icons.Default.CollectionsBookmark),
+            NavItem("home", tr("Recettes"), Icons.Default.MenuBook),
+            NavItem("fridge", tr("Frigo"), Icons.Default.Kitchen),
+            NavItem("planning", tr("Planning"), Icons.Default.CalendarMonth),
+            NavItem("shopping", tr("Courses"), Icons.Default.ShoppingCart),
+            NavItem("collections", tr("Carnets"), Icons.Default.CollectionsBookmark),
         )
 
         CompositionLocalProvider(LocalServerUrl provides serverUrl) {

@@ -1,5 +1,6 @@
 package com.popote.ui.screens
 
+import com.popote.data.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,10 +42,10 @@ fun AppearanceSection() {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Apparence", style = MaterialTheme.typography.titleLarge)
+        Text(tr("Apparence"), style = MaterialTheme.typography.titleLarge)
 
-        Text("Thème", style = MaterialTheme.typography.labelLarge)
-        val modes = listOf(ThemeMode.SYSTEM to "Système", ThemeMode.LIGHT to "Clair", ThemeMode.DARK to "Sombre")
+        Text(tr("Thème"), style = MaterialTheme.typography.labelLarge)
+        val modes = listOf(ThemeMode.SYSTEM to tr("Système"), ThemeMode.LIGHT to tr("Clair"), ThemeMode.DARK to tr("Sombre"))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             modes.forEachIndexed { index, (mode, label) ->
                 SegmentedButton(
@@ -55,18 +56,18 @@ fun AppearanceSection() {
             }
         }
 
-        Text("Couleurs", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+        Text(tr("Couleurs"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
         if (dynamicColorAvailable) {
             ColorChoice(
-                "Material You", "Les couleurs de ton fond d'écran",
+                "Material You", tr("Les couleurs de ton fond d'écran"),
                 selected = settings.color == ColorSource.DYNAMIC,
             ) { save(settings.copy(color = ColorSource.DYNAMIC)) }
         }
-        ColorChoice("Orange Popote", null, selected = settings.color == ColorSource.POPOTE) {
+        ColorChoice(tr("Orange Popote"), null, selected = settings.color == ColorSource.POPOTE) {
             save(settings.copy(color = ColorSource.POPOTE))
         }
         ColorChoice(
-            "Couleur au choix", "L'appli en tire tout son thème, en clair comme en sombre",
+            tr("Couleur au choix"), tr("L'appli en tire tout son thème, en clair comme en sombre"),
             selected = settings.color == ColorSource.CUSTOM,
         ) { save(settings.copy(color = ColorSource.CUSTOM)) }
 
@@ -90,14 +91,14 @@ fun AppearanceSection() {
                             .clickable { save(settings.copy(customColor = swatch)) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (chosen) Icon(Icons.Default.Check, "Couleur choisie", tint = Color.White)
+                        if (chosen) Icon(Icons.Default.Check, tr("Couleur choisie"), tint = Color.White)
                     }
                 }
             }
         }
         if (!dynamicColorAvailable) {
             Text(
-                "Material You (couleurs du fond d'écran) demande Android 12 ou plus.",
+                tr("Material You (couleurs du fond d'écran) demande Android 12 ou plus."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

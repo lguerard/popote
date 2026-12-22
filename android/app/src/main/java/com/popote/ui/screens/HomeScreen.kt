@@ -1,5 +1,9 @@
 package com.popote.ui.screens
 
+import com.popote.data.tr
+import com.popote.data.HorsLigne
+import com.popote.data.Langue
+import com.popote.ui.components.BandeauHorsLigne
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,7 +55,6 @@ import com.popote.ui.viewmodels.Dashboard
 import com.popote.ui.viewmodels.HomeViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.roundToInt
 
 data class CategoryItem(val value: String?, val label: String, val emoji: String)
@@ -149,30 +152,30 @@ fun HomeScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRENCH))
+                                LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM", Langue.locale))
                                     .replaceFirstChar { it.uppercase() },
                                 style = MaterialTheme.typography.titleSmall,
                                 color = cs.onSurfaceVariant,
                             )
-                            Text("On mange quoi ?", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
+                            Text(tr("On mange quoi ?"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
                         }
                         FilledIconButton(
                             onClick = onAssistantClick,
                             modifier = Modifier.size(48.dp),
                             colors = IconButtonDefaults.filledIconButtonColors(containerColor = cs.inversePrimary,
                                 contentColor = cs.onPrimaryContainer),
-                        ) { Icon(Icons.Default.AutoAwesome, "Assistant culinaire") }
+                        ) { Icon(Icons.Default.AutoAwesome, tr("Assistant culinaire")) }
                         Box {
                             IconButton(onClick = { moreMenu = true }, modifier = Modifier.size(48.dp)) {
-                                Icon(Icons.Default.MoreVert, "Plus")
+                                Icon(Icons.Default.MoreVert, tr("Plus"))
                             }
                             DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                                DropdownMenuItem(text = { Text("Personnaliser l'accueil") },
+                                DropdownMenuItem(text = { Text(tr("Personnaliser l'accueil")) },
                                     leadingIcon = { Icon(Icons.Default.Tune, null) },
                                     onClick = { moreMenu = false; customizing = true })
-                                DropdownMenuItem(text = { Text("Succès") }, leadingIcon = { Icon(Icons.Default.EmojiEvents, null) },
+                                DropdownMenuItem(text = { Text(tr("Succès")) }, leadingIcon = { Icon(Icons.Default.EmojiEvents, null) },
                                     onClick = { moreMenu = false; onAchievementsClick() })
-                                DropdownMenuItem(text = { Text("Paramètres") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
+                                DropdownMenuItem(text = { Text(tr("Paramètres")) }, leadingIcon = { Icon(Icons.Default.Settings, null) },
                                     onClick = { moreMenu = false; onSettingsClick() })
                             }
                         }
@@ -195,14 +198,14 @@ fun HomeScreen(
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Recettes", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black,
+                        Text(tr("Recettes"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black,
                             modifier = Modifier.weight(1f))
                         Box {
-                            IconButton(onClick = { sortMenu = true }) { Icon(Icons.Default.SwapVert, "Trier") }
+                            IconButton(onClick = { sortMenu = true }) { Icon(Icons.Default.SwapVert, tr("Trier")) }
                             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                                 SORTS.forEach { (value, label) ->
                                     DropdownMenuItem(
-                                        text = { Text(if (sort == value) "✓ $label" else label) },
+                                        text = { Text(if (sort == value) "✓ ${tr(label)}" else tr(label)) },
                                         onClick = { vm.setSort(value); sortMenu = false },
                                     )
                                 }
@@ -212,7 +215,7 @@ fun HomeScreen(
                             modifier = Modifier.height(48.dp)) {
                             Icon(Icons.Default.Add, null, Modifier.size(20.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Importer", fontWeight = FontWeight.ExtraBold)
+                            Text(tr("Importer"), fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 }
@@ -221,7 +224,7 @@ fun HomeScreen(
                     TextField(
                         value = search,
                         onValueChange = vm::onSearchChange,
-                        placeholder = { Text("Un plat, un ingrédient, « sans four »…") },
+                        placeholder = { Text(tr("Un plat, un ingrédient, « sans four »…")) },
                         leadingIcon = { Icon(Icons.Default.Search, null) },
                         singleLine = true,
                         shape = CircleShape,
@@ -241,7 +244,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             CATEGORIES.forEach { cat ->
-                                RoundChip(cat.label, selected = selectedCategory == cat.value, onClick = { vm.setCategory(cat.value) })
+                                RoundChip(tr(cat.label), selected = selectedCategory == cat.value, onClick = { vm.setCategory(cat.value) })
                             }
                         }
                         Row(
@@ -250,18 +253,22 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             TIME_FILTERS.filter { it.value != null }.forEach { t ->
-                                RoundChip(t.label, selected = selectedMaxTime == t.value,
+                                RoundChip(tr(t.label), selected = selectedMaxTime == t.value,
                                     onClick = { vm.setMaxTime(if (selectedMaxTime == t.value) null else t.value) }, tonal = true)
                             }
                             HISTORY_FILTERS.forEach { (value, label) ->
-                                RoundChip(label, selected = history == value,
+                                RoundChip(tr(label), selected = history == value,
                                     onClick = { vm.setHistory(if (history == value) null else value) }, tonal = true)
                             }
                             if (selectedCategory != null || selectedMaxTime != null || history != null) {
-                                TextButton(onClick = vm::resetFilters) { Text("Réinitialiser", color = cs.error) }
+                                TextButton(onClick = vm::resetFilters) { Text(tr("Réinitialiser"), color = cs.error) }
                             }
                         }
                     }
+                }
+
+                if (HorsLigne.actif && recipes.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    BandeauHorsLigne(onRetry = { vm.load(pullToRefresh = true) })
                 }
 
                 when {
@@ -274,13 +281,13 @@ fun HomeScreen(
                         Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(error!!, style = MaterialTheme.typography.bodyLarge, color = cs.error)
-                            Button(onClick = { vm.load() }) { Text("Réessayer") }
+                            Button(onClick = { vm.load() }) { Text(tr("Réessayer")) }
                         }
                     }
                     recipes.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Aucune recette", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text("Importez-en une depuis une vidéo, un site ou une photo.", style = MaterialTheme.typography.bodyMedium,
+                            Text(tr("Aucune recette"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text(tr("Importez-en une depuis une vidéo, un site ou une photo."), style = MaterialTheme.typography.bodyMedium,
                                 color = cs.onSurfaceVariant)
                         }
                     }
@@ -348,16 +355,16 @@ private fun TonightHero(
     ) {
         if (recipe == null) {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Pill("Ce soir", hero.accent, hero.onAccent)
-                Text("Rien de prévu pour l'instant", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
-                Text("Choisis une recette dans le planning, ou demande une idée avec ce qu'il te reste.",
+                Pill(tr("Ce soir"), hero.accent, hero.onAccent)
+                Text(tr("Rien de prévu pour l'instant"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                Text(tr("Choisis une recette dans le planning, ou demande une idée avec ce qu'il te reste."),
                     style = MaterialTheme.typography.bodyLarge, color = hero.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(onClick = onPlan, border = BorderStroke(1.5.dp, hero.outline),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = hero.content),
-                        modifier = Modifier.height(52.dp)) { Text("Planifier", fontWeight = FontWeight.Bold) }
+                        modifier = Modifier.height(52.dp)) { Text(tr("Planifier"), fontWeight = FontWeight.Bold) }
                     Spacer(Modifier.weight(1f))
-                    CookieButton("Une idée ?", onClick = onIdea, size = 96)
+                    CookieButton(tr("Une idée ?"), onClick = onIdea, size = 96)
                 }
             }
             return@Surface
@@ -367,7 +374,8 @@ private fun TonightHero(
 }
 
 @Composable
-private fun TonightRecipe(recipe: Recipe, meal: String?, onCook: (String, Int) -> Unit) {
+private fun TonightRecipe(prevue: Recipe, meal: String?, onCook: (String, Int) -> Unit) {
+    val recipe = prevue.affichee()
     val hero = heroColors()
     val base = recipe.servings?.takeIf { it > 0 }
     var servings by rememberSaveable(recipe.id) { mutableIntStateOf(base ?: 0) }
@@ -387,33 +395,33 @@ private fun TonightRecipe(recipe: Recipe, meal: String?, onCook: (String, Int) -
             ) else RecipePlaceholder(recipe.category)
         }
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Pill(if (meal == "déjeuner") "Ce midi · déjeuner" else "Ce soir · dîner", hero.accent, hero.onAccent)
+            Pill(if (meal == "déjeuner") tr("Ce midi · déjeuner") else tr("Ce soir · dîner"), hero.accent, hero.onAccent)
             Column(Modifier.padding(end = 110.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(recipe.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black,
                     maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Text(
                     listOfNotNull(
                         recipe.totalTime.takeIf { it > 0 }?.let { "$it min" },
-                        recipe.category?.replaceFirstChar { it.uppercase() },
-                        sourceLabel(recipe.source_type)?.let { "depuis $it".lowercase() },
+                        recipe.category?.let { tr(it) }?.replaceFirstChar { it.uppercase() },
+                        sourceLabel(recipe.source_type)?.let { tr("depuis {0}", it).lowercase() },
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium, color = hero.muted,
                 )
             }
             if (base != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Portions", style = MaterialTheme.typography.titleSmall, color = hero.muted)
+                    Text(tr("Portions"), style = MaterialTheme.typography.titleSmall, color = hero.muted)
                     Row(
                         Modifier.clip(CircleShape).background(hero.raised).padding(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IconButton(onClick = { if (servings > 1) servings-- }, modifier = Modifier.size(44.dp)) {
-                            Icon(Icons.Default.Remove, "Une portion de moins", tint = hero.content)
+                            Icon(Icons.Default.Remove, tr("Une portion de moins"), tint = hero.content)
                         }
                         Text("$servings", Modifier.widthIn(min = 28.dp), fontWeight = FontWeight.Black, fontSize = 20.sp,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         IconButton(onClick = { if (servings < 24) servings++ }, modifier = Modifier.size(44.dp)) {
-                            Icon(Icons.Default.Add, "Une portion de plus", tint = hero.content)
+                            Icon(Icons.Default.Add, tr("Une portion de plus"), tint = hero.content)
                         }
                     }
                 }
@@ -427,10 +435,10 @@ private fun TonightRecipe(recipe: Recipe, meal: String?, onCook: (String, Int) -
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (recipe.ingredients.size > 3) Text("+ ${recipe.ingredients.size - 3} autres",
+                    if (recipe.ingredients.size > 3) Text(tr("+ {0} autres", recipe.ingredients.size - 3),
                         style = MaterialTheme.typography.bodySmall, color = hero.muted)
                 }
-                CookieButton("Cuisiner", onClick = { onCook(recipe.id, if (base != null) servings else 0) })
+                CookieButton(tr("Cuisiner"), onClick = { onCook(recipe.id, if (base != null) servings else 0) })
             }
         }
     }
@@ -494,23 +502,23 @@ private fun ShortcutTile(
     when (tile) {
         HomeBlock.SHOPPING -> BentoTile(cs.tertiaryContainer, cs.onTertiaryContainer, onClick = { onOpenTab("shopping") },
             modifier, shape) {
-            Text("Courses", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(tr("Courses"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Column {
                 val left = dashboard.shoppingLeft
                 Text(
-                    when (left) { null -> "Liste"; 0 -> "Tout est pris"; 1 -> "1 article"; else -> "$left articles" },
+                    when (left) { null -> tr("Liste"); 0 -> tr("Tout est pris"); 1 -> tr("1 article"); else -> tr("{0} articles", left) },
                     style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, maxLines = 1,
                 )
-                Text(if (left == null || left > 0) "à acheter" else "liste à jour", style = MaterialTheme.typography.bodyMedium)
+                Text(if (left == null || left > 0) tr("à acheter") else tr("liste à jour"), style = MaterialTheme.typography.bodyMedium)
             }
         }
         HomeBlock.WEEK -> BentoTile(cs.secondaryContainer, cs.onSecondaryContainer, onClick = { onOpenTab("planning") },
             modifier, shape) {
-            Text("Dîners de la semaine", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(tr("Dîners de la semaine"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             val week = dashboard.weekDinners.ifEmpty { List(7) { false } }
             val planned = week.count { it }
             Row(
-                Modifier.fillMaxWidth().semantics { contentDescription = "$planned dîners prévus sur 7" },
+                Modifier.fillMaxWidth().semantics { contentDescription = tr("{0} dîners prévus sur 7", planned) },
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 week.forEach { on ->
@@ -526,18 +534,18 @@ private fun ShortcutTile(
         }
         HomeBlock.FRIDGE -> BentoTile(cs.surfaceContainerHigh, cs.onSurface, onClick = { onOpenTab("fridge") },
             modifier, shape) {
-            Text("Frigo", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Text("Que faire avec ce qu'il me reste ?", style = MaterialTheme.typography.titleMedium,
+            Text(tr("Frigo"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(tr("Que faire avec ce qu'il me reste ?"), style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold, maxLines = 3)
         }
         HomeBlock.ASSISTANT -> BentoTile(cs.primaryContainer, cs.onPrimaryContainer, onClick = onAssistant,
             modifier, shape) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Default.AutoAwesome, null, Modifier.size(16.dp))
-                Text("Assistant", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(tr("Assistant"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             }
             Surface(shape = RoundedCornerShape(16.dp), color = cs.surface, contentColor = cs.onSurface) {
-                Text("« Une idée pour ce soir ? »", Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                Text(tr("« Une idée pour ce soir ? »"), Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2)
             }
         }
@@ -548,9 +556,9 @@ private fun ShortcutTile(
 
 /** « Vidéo », « Site »… : d'où vient la recette. */
 fun sourceLabel(type: String?): String? = when (type) {
-    "video" -> "Vidéo"
-    "web" -> "Site"
-    "text" -> "Texte"
-    "manual" -> "Maison"
+    "video" -> tr("Vidéo")
+    "web" -> tr("Site")
+    "text" -> tr("Texte")
+    "manual" -> tr("Maison")
     else -> null
 }

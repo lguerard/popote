@@ -1,5 +1,7 @@
 package com.popote.ui.screens
 
+import com.popote.data.tr
+import com.popote.data.pluriel
 import android.app.Application
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -47,10 +49,10 @@ class SharingViewModel(app: Application) : AndroidViewModel(app) {
         try {
             val r = repo.sendRecipes(SendRecipesRequest(user_id = account.id, all = true, automatic = automatic))
             _message.value = buildString {
-                append("✓ ${r.copied} recette${if (r.copied > 1) "s" else ""} envoyée${if (r.copied > 1) "s" else ""} à ${account.display_name}")
-                if (r.skipped > 0) append(" (${r.skipped} déjà présente${if (r.skipped > 1) "s" else ""})")
+                append(tr("✓ {0} recette{1} envoyée{2} à {3}", r.copied, pluriel(r.copied), pluriel(r.copied), account.display_name))
+                if (r.skipped > 0) append(tr(" ({0} déjà présente{1})", r.skipped, pluriel(r.skipped)))
                 append(".")
-                if (r.automatic) append(" Les prochaines suivront automatiquement.")
+                if (r.automatic) append(tr(" Les prochaines suivront automatiquement."))
             }
             _automatic.value = repo.getAutomaticShares()
         } finally {
@@ -83,17 +85,17 @@ fun SharingSection(vm: SharingViewModel = viewModel()) {
     LaunchedEffect(Unit) { vm.load() }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Partage avec d'autres comptes", style = MaterialTheme.typography.titleLarge)
+        Text(tr("Partage avec d'autres comptes"), style = MaterialTheme.typography.titleLarge)
         Text(
-            "Les recettes partagées sont copiées dans le compte de la personne, avec un badge « Partagée par … ». " +
-                "Pour une seule recette : menu ⋮ de la recette → Envoyer à un autre compte.",
+            tr("Les recettes partagées sont copiées dans le compte de la personne, avec un badge « Partagée par … ». ") +
+                tr("Pour une seule recette : menu ⋮ de la recette → Envoyer à un autre compte."),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         val list = accounts
         when {
             list == null -> CircularProgressIndicator(Modifier.size(24.dp))
-            list.isEmpty() -> Text("Aucun autre compte sur ce serveur.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            list.isEmpty() -> Text(tr("Aucun autre compte sur ce serveur."), color = MaterialTheme.colorScheme.onSurfaceVariant)
             else -> {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     list.forEach { a ->
@@ -102,13 +104,13 @@ fun SharingSection(vm: SharingViewModel = viewModel()) {
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = keepSending, onCheckedChange = { keepSending = it })
-                    Text("Envoyer aussi automatiquement mes prochaines recettes", style = MaterialTheme.typography.bodyMedium)
+                    Text(tr("Envoyer aussi automatiquement mes prochaines recettes"), style = MaterialTheme.typography.bodyMedium)
                 }
                 Button(
                     onClick = { selected?.let { vm.shareAll(it, keepSending) } },
                     enabled = selected != null && !sending,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(if (sending) "Envoi…" else "Partager toutes mes recettes") }
+                ) { Text(if (sending) tr("Envoi…") else tr("Partager toutes mes recettes")) }
             }
         }
         if (message != null) Text(message!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
@@ -116,12 +118,12 @@ fun SharingSection(vm: SharingViewModel = viewModel()) {
         val outgoing = automatic?.outgoing.orEmpty()
         val incoming = automatic?.incoming.orEmpty()
         if (outgoing.isNotEmpty()) {
-            Text("Mes nouvelles recettes sont envoyées à :", style = MaterialTheme.typography.titleSmall)
-            outgoing.forEach { a -> AccountRow(a, "Arrêter") { vm.stopSending(a) } }
+            Text(tr("Mes nouvelles recettes sont envoyées à :"), style = MaterialTheme.typography.titleSmall)
+            outgoing.forEach { a -> AccountRow(a, tr("Arrêter")) { vm.stopSending(a) } }
         }
         if (incoming.isNotEmpty()) {
-            Text("Je reçois automatiquement les recettes de :", style = MaterialTheme.typography.titleSmall)
-            incoming.forEach { a -> AccountRow(a, "Ne plus recevoir") { vm.stopReceiving(a) } }
+            Text(tr("Je reçois automatiquement les recettes de :"), style = MaterialTheme.typography.titleSmall)
+            incoming.forEach { a -> AccountRow(a, tr("Ne plus recevoir")) { vm.stopReceiving(a) } }
         }
     }
 }

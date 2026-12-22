@@ -1,5 +1,7 @@
 package com.popote.ui.screens
 
+import com.popote.data.tr
+import com.popote.data.pluriel
 import android.app.Application
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -104,11 +106,11 @@ fun CollectionsScreen(onOpen: (String) -> Unit, vm: CollectionsViewModel = viewM
         var emoji by remember { mutableStateOf(COLLECTION_EMOJIS.first()) }
         AlertDialog(
             onDismissRequest = { creating = false },
-            title = { Text("Nouveau carnet") },
+            title = { Text(tr("Nouveau carnet")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true,
-                        placeholder = { Text("Apéros d'été, Batch cooking…") }, modifier = Modifier.fillMaxWidth())
+                        placeholder = { Text(tr("Apéros d'été, Batch cooking…")) }, modifier = Modifier.fillMaxWidth())
                     LazyVerticalGrid(columns = GridCells.Fixed(6), modifier = Modifier.heightIn(max = 120.dp)) {
                         items(COLLECTION_EMOJIS) { e ->
                             FilterChip(selected = emoji == e, onClick = { emoji = e }, label = { Text(e) })
@@ -117,16 +119,16 @@ fun CollectionsScreen(onOpen: (String) -> Unit, vm: CollectionsViewModel = viewM
                 }
             },
             confirmButton = {
-                Button(onClick = { vm.create(name, emoji); creating = false }, enabled = name.isNotBlank()) { Text("Créer") }
+                Button(onClick = { vm.create(name, emoji); creating = false }, enabled = name.isNotBlank()) { Text(tr("Créer")) }
             },
-            dismissButton = { TextButton(onClick = { creating = false }) { Text("Annuler") } },
+            dismissButton = { TextButton(onClick = { creating = false }) { Text(tr("Annuler")) } },
         )
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("📚 Carnets") }) },
+        topBar = { TopAppBar(title = { Text(tr("📚 Carnets")) }) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { creating = true }, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Carnet") })
+            ExtendedFloatingActionButton(onClick = { creating = true }, icon = { Icon(Icons.Default.Add, null) }, text = { Text(tr("Carnet")) })
         },
     ) { padding ->
         val list = collections
@@ -134,15 +136,15 @@ fun CollectionsScreen(onOpen: (String) -> Unit, vm: CollectionsViewModel = viewM
             list == null && error != null -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(error!!, color = MaterialTheme.colorScheme.error)
-                    Button(onClick = vm::loadAll) { Text("Réessayer") }
+                    Button(onClick = vm::loadAll) { Text(tr("Réessayer")) }
                 }
             }
             list == null -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             list.isEmpty() -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("📚", style = MaterialTheme.typography.displayMedium)
-                    Text("Aucun carnet pour l'instant", style = MaterialTheme.typography.titleMedium)
-                    Text("Regroupez vos recettes par thème, puis partagez un carnet par lien.",
+                    Text(tr("Aucun carnet pour l'instant"), style = MaterialTheme.typography.titleMedium)
+                    Text(tr("Regroupez vos recettes par thème, puis partagez un carnet par lien."),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -166,7 +168,7 @@ fun CollectionsScreen(onOpen: (String) -> Unit, vm: CollectionsViewModel = viewM
                         }
                         Column(Modifier.padding(10.dp)) {
                             Text("${c.emoji ?: "📒"} ${c.name}", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${c.recipe_count} recette${if (c.recipe_count > 1) "s" else ""}${if (c.share_token != null) " · 🔗" else ""}",
+                            Text(tr("{0} recette{1}{2}", c.recipe_count, pluriel(c.recipe_count), if (c.share_token != null) " · 🔗" else ""),
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -195,37 +197,37 @@ fun CollectionDetailScreen(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Supprimer ce carnet ?") },
-            text = { Text("Les recettes qu'il contient sont conservées.") },
+            title = { Text(tr("Supprimer ce carnet ?")) },
+            text = { Text(tr("Les recettes qu'il contient sont conservées.")) },
             confirmButton = {
                 TextButton(onClick = { confirmDelete = false; vm.delete(collectionId, onBack) }) {
-                    Text("Supprimer", color = MaterialTheme.colorScheme.error)
+                    Text(tr("Supprimer"), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Annuler") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Annuler")) } },
         )
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(detail?.let { "${it.emoji ?: "📒"} ${it.name}" } ?: "Carnet", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") } },
+                title = { Text(detail?.let { "${it.emoji ?: "📒"} ${it.name}" } ?: tr("Carnet"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Retour")) } },
                 actions = {
                     val d = detail
                     if (d != null) {
                         IconButton(onClick = {
-                            vm.share(d.id) { link -> shareText(context, "Mon carnet « ${d.name} » : $link", "Partager le carnet") }
-                        }) { Icon(Icons.Default.Share, "Partager") }
+                            vm.share(d.id) { link -> shareText(context, tr("Mon carnet « {0} » : {1}", d.name, link), tr("Partager le carnet")) }
+                        }) { Icon(Icons.Default.Share, tr("Partager")) }
                         Box {
-                            IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "Plus") }
+                            IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, tr("Plus")) }
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 if (d.share_token != null) {
-                                    DropdownMenuItem(text = { Text("Désactiver le lien de partage") },
+                                    DropdownMenuItem(text = { Text(tr("Désactiver le lien de partage")) },
                                         onClick = { menuOpen = false; vm.unshare(d.id) })
                                 }
                                 DropdownMenuItem(
-                                    text = { Text("Supprimer le carnet", color = MaterialTheme.colorScheme.error) },
+                                    text = { Text(tr("Supprimer le carnet"), color = MaterialTheme.colorScheme.error) },
                                     leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
                                     onClick = { menuOpen = false; confirmDelete = true },
                                 )
@@ -243,7 +245,7 @@ fun CollectionDetailScreen(
             }
             d == null -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             d.recipes.isNullOrEmpty() -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("Ce carnet est vide. Ajoutez-y des recettes depuis leur fiche (menu ⋮).",
+                Text(tr("Ce carnet est vide. Ajoutez-y des recettes depuis leur fiche (menu ⋮)."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(32.dp))
             }
             else -> LazyVerticalGrid(
@@ -257,7 +259,7 @@ fun CollectionDetailScreen(
                     Column {
                         RecipeCard(recipe = r, onClick = { onRecipeClick(r.id) })
                         TextButton(onClick = { vm.removeRecipe(d.id, r.id) }) {
-                            Text("Retirer du carnet", style = MaterialTheme.typography.labelSmall)
+                            Text(tr("Retirer du carnet"), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }

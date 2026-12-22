@@ -25,6 +25,8 @@ val SERVER_URL_KEY = stringPreferencesKey("server_url")
 // « Authorization: Bearer … » sur chaque requête.
 val TOKEN_KEY = stringPreferencesKey("auth_token")
 val USER_NAME_KEY = stringPreferencesKey("user_name")
+// Langue du compte (« fr » ou « en »), relue au serveur à chaque ouverture.
+val LANGUE_KEY = stringPreferencesKey("language")
 val DEFAULT_SERVER_URL: String get() = com.popote.BuildConfig.DEFAULT_SERVER_URL
 
 class ApiClient(context: Context) {

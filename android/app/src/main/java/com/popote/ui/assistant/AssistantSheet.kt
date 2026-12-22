@@ -1,5 +1,6 @@
 package com.popote.ui.assistant
 
+import com.popote.data.tr
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -42,19 +43,19 @@ private data class Starter(val label: String, val send: String? = null, val fill
 
 private fun starters(recipe: RecipeContext?): List<Starter> {
     val general = listOf(
-        Starter("Qu'est-ce que je peux cuisiner avec… ?", fill = "Qu'est-ce que je peux cuisiner avec "),
-        Starter("Invente-moi une recette…", fill = "Invente-moi une recette de "),
-        Starter("Planifie mes dîners de la semaine", send = "Planifie mes dîners de la semaine avec mes recettes."),
-        Starter("Que reste-t-il sur ma liste de courses ?", send = "Que reste-t-il sur ma liste de courses ?"),
+        Starter(tr("Qu'est-ce que je peux cuisiner avec… ?"), fill = tr("Qu'est-ce que je peux cuisiner avec ")),
+        Starter(tr("Invente-moi une recette…"), fill = tr("Invente-moi une recette de ")),
+        Starter(tr("Planifie mes dîners de la semaine"), send = tr("Planifie mes dîners de la semaine avec mes recettes.")),
+        Starter(tr("Que reste-t-il sur ma liste de courses ?"), send = tr("Que reste-t-il sur ma liste de courses ?")),
     )
     if (recipe == null) return general
     return listOf(
-        Starter("Adapte cette recette pour 6", send = "Adapte cette recette pour 6 personnes."),
-        Starter("Par quoi remplacer… ?", fill = "Dans cette recette, par quoi remplacer "),
-        Starter("Des recettes similaires ?",
-            send = "J'ai d'autres recettes proches de celle-ci ? Sinon, des idées dans le même esprit ?"),
-        Starter("Ajoute ses ingrédients aux courses",
-            send = "Ajoute les ingrédients de cette recette à ma liste de courses."),
+        Starter(tr("Adapte cette recette pour 6"), send = tr("Adapte cette recette pour 6 personnes.")),
+        Starter(tr("Par quoi remplacer… ?"), fill = tr("Dans cette recette, par quoi remplacer ")),
+        Starter(tr("Des recettes similaires ?"),
+            send = tr("J'ai d'autres recettes proches de celle-ci ? Sinon, des idées dans le même esprit ?")),
+        Starter(tr("Ajoute ses ingrédients aux courses"),
+            send = tr("Ajoute les ingrédients de cette recette à ma liste de courses.")),
     ) + general.take(2)
 }
 
@@ -92,18 +93,18 @@ fun AssistantSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.94f).imePadding()) {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("🧑‍🍳 Assistant", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text(tr("🧑‍🍳 Assistant"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 if (entries.isNotEmpty()) {
-                    TextButton(onClick = vm::reset) { Text("Nouvelle conversation") }
+                    TextButton(onClick = vm::reset) { Text(tr("Nouvelle conversation")) }
                 }
-                IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Fermer") }
+                IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, tr("Fermer")) }
             }
             context?.let { recipe ->
                 InputChip(
                     selected = true,
                     onClick = vm::clearContext,
                     label = { Text("📖 ${recipe.title}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    trailingIcon = { Icon(Icons.Default.Close, "Ne plus parler de cette recette", Modifier.size(16.dp)) },
+                    trailingIcon = { Icon(Icons.Default.Close, tr("Ne plus parler de cette recette"), Modifier.size(16.dp)) },
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
@@ -117,8 +118,8 @@ fun AssistantSheet(
                 if (entries.isEmpty()) {
                     item {
                         Text(
-                            "Pose une question sur tes recettes, ton planning ou ta liste de courses. " +
-                                "Je peux aussi proposer des remplacements d'ingrédients ou inventer une recette.",
+                            tr("Pose une question sur tes recettes, ton planning ou ta liste de courses. ") +
+                                tr("Je peux aussi proposer des remplacements d'ingrédients ou inventer une recette."),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -150,15 +151,15 @@ fun AssistantSheet(
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it.take(MAX_CHARS) },
-                    placeholder = { Text("Pose ta question…") },
+                    placeholder = { Text(tr("Pose ta question…")) },
                     maxLines = 4,
                     modifier = Modifier.weight(1f),
                 )
                 if (busy) {
-                    FilledTonalIconButton(onClick = vm::stop) { Icon(Icons.Default.Stop, "Arrêter la réponse") }
+                    FilledTonalIconButton(onClick = vm::stop) { Icon(Icons.Default.Stop, tr("Arrêter la réponse")) }
                 } else {
                     FilledIconButton(onClick = { send(draft) }, enabled = draft.isNotBlank()) {
-                        Icon(Icons.AutoMirrored.Filled.Send, "Envoyer")
+                        Icon(Icons.AutoMirrored.Filled.Send, tr("Envoyer"))
                     }
                 }
             }
@@ -201,18 +202,18 @@ private fun AssistantReply(entry: ChatEntry, onOpenRecipe: (String) -> Unit, onO
                         else -> onOpenTab("shopping")
                     }
                 },
-                label = { Text("$icon ${action.label} · Voir") },
+                label = { Text(tr("{0} {1} · Voir", icon, action.label)) },
             )
         }
         if (entry.recipes.isNotEmpty()) {
-            Text("Recettes trouvées", style = MaterialTheme.typography.labelSmall,
+            Text(tr("Recettes trouvées"), style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(entry.recipes, key = { it.id }) { recipe -> RecipeMiniCard(recipe) { onOpenRecipe(recipe.id) } }
             }
         }
         if (entry.stopped) {
-            Text("Réponse arrêtée.", style = MaterialTheme.typography.bodySmall,
+            Text(tr("Réponse arrêtée."), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         entry.error?.let {

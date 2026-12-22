@@ -1,5 +1,6 @@
 package com.popote.ui.screens
 
+import com.popote.data.tr
 import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.layout.*
@@ -85,27 +86,27 @@ fun FridgeScreen(onRecipeClick: (String) -> Unit, vm: FridgeViewModel = viewMode
     var countStaples by remember { mutableStateOf(false) }
     val server = LocalServerUrl.current
 
-    Scaffold(topBar = { TopAppBar(title = { Text("🧊 Qu'est-ce que je cuisine ?") }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(title = { Text(tr("🧊 Qu'est-ce que je cuisine ?")) }) }) { padding ->
         LazyColumn(
             Modifier.padding(padding).fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
-                Text("Indiquez ce que vous avez sous la main : vos recettes sont classées selon ce qu'il manque.",
+                Text(tr("Indiquez ce que vous avez sous la main : vos recettes sont classées selon ce qu'il manque."),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             item {
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    placeholder = { Text("tomates, œufs, feta…") },
+                    placeholder = { Text(tr("tomates, œufs, feta…")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { vm.add(input); input = "" }),
                     trailingIcon = {
                         IconButton(onClick = { vm.add(input); input = "" }, enabled = input.isNotBlank()) {
-                            Icon(Icons.Default.Add, "Ajouter")
+                            Icon(Icons.Default.Add, tr("Ajouter"))
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -117,14 +118,14 @@ fun FridgeScreen(onRecipeClick: (String) -> Unit, vm: FridgeViewModel = viewMode
                         pantry.forEach { entry ->
                             InputChip(selected = false, onClick = { vm.remove(entry) }, label = { Text("$entry  ×") })
                         }
-                        TextButton(onClick = vm::clear) { Text("Tout vider", color = MaterialTheme.colorScheme.error) }
+                        TextButton(onClick = vm::clear) { Text(tr("Tout vider"), color = MaterialTheme.colorScheme.error) }
                     }
                 }
             }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = countStaples, onCheckedChange = { countStaples = it })
-                    Text("Je n'ai pas forcément sel, poivre et huile", style = MaterialTheme.typography.bodySmall)
+                    Text(tr("Je n'ai pas forcément sel, poivre et huile"), style = MaterialTheme.typography.bodySmall)
                 }
             }
             item {
@@ -134,7 +135,7 @@ fun FridgeScreen(onRecipeClick: (String) -> Unit, vm: FridgeViewModel = viewMode
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                 ) {
                     if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                    else Text("Trouver des recettes")
+                    else Text(tr("Trouver des recettes"))
                 }
             }
             if (error != null) {
@@ -143,7 +144,7 @@ fun FridgeScreen(onRecipeClick: (String) -> Unit, vm: FridgeViewModel = viewMode
             val list = results
             if (list != null && list.isEmpty()) {
                 item {
-                    Text("Aucune recette n'utilise ces ingrédients.", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Text(tr("Aucune recette n'utilise ces ingrédients."), color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 24.dp))
                 }
             }
@@ -159,14 +160,14 @@ fun FridgeScreen(onRecipeClick: (String) -> Unit, vm: FridgeViewModel = viewMode
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(match.recipe.title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold,
+                                    Text(match.recipe.affichee().title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Surface(
                                         shape = MaterialTheme.shapes.small,
                                         color = if (missing.isEmpty()) MaterialTheme.colorScheme.tertiaryContainer
                                         else MaterialTheme.colorScheme.secondaryContainer,
                                     ) {
-                                        Text(if (missing.isEmpty()) "Tout est là !" else "Il manque ${missing.size}",
+                                        Text(if (missing.isEmpty()) tr("Tout est là !") else tr("Il manque {0}", missing.size),
                                             style = MaterialTheme.typography.labelSmall,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
                                     }

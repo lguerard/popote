@@ -17,6 +17,7 @@ frontend/.vite/
 # Android
 android/.gradle/
 android/local.properties
+android/.kotlin/
 android/app/build/
 android/build/
 android/keystore.jks
