@@ -92,6 +92,11 @@ export const removeFromCollection = (id, recipeId) => api.delete(`/collections/$
 export const shareCollection = (id) => api.post(`/collections/${id}/share`).then(r => r.data)
 export const unshareCollection = (id) => api.delete(`/collections/${id}/share`).then(r => r.data)
 
+// Applis connectées : jeton de lecture pour NutriTrace (API au format Mealie)
+export const getIntegrations = () => api.get('/integrations').then(r => r.data)
+export const createIntegrationToken = () => api.post('/integrations/token').then(r => r.data)
+export const revokeIntegrationToken = () => api.delete('/integrations/token')
+
 // Liste de courses persistée
 export const getShoppingItems = () => api.get('/shopping/items').then(r => r.data)
 export const generateShoppingItems = (data) => api.post('/shopping/items/generate', data).then(r => r.data)

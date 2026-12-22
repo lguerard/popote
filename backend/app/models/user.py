@@ -52,3 +52,11 @@ class User(Base):
     # Langue de l'interface web ("fr" ou "en"). Portee par le compte plutot
     # que par le navigateur pour suivre la personne d'un appareil a l'autre.
     language: Mapped[str] = mapped_column(String(5), nullable=False, default="fr")
+    # Jeton de lecture pour une autre appli (NutriTrace, via l'API au format
+    # Mealie : voir api/integrations.py). Seule son empreinte SHA-256 est
+    # gardee : une fuite de la base ne donne pas le jeton. Les 4 derniers
+    # caracteres servent a le reconnaitre dans la page « Applis connectees ».
+    api_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True, index=True)
+    api_token_hint: Mapped[str | None] = mapped_column(String(8))
+    api_token_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    api_token_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

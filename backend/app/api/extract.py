@@ -13,7 +13,7 @@ from ..schemas.recipe import (
 )
 from ..services.extractor import MAX_BATCH_LINKS, extract, links_in
 from ..services.extraction_steps import EXTRACTION_TIMEOUT_SECONDS, StepTracker, error_text
-from ..services import sharing
+from ..services import nutrition_auto, sharing
 from ..services.llm_service import offload_hint
 
 logger = logging.getLogger(__name__)
@@ -266,6 +266,7 @@ async def _run_extraction(recipe_id: UUID, input_text: str, target_lang: str = "
         else:
             await _record_achievement(db, recipe.source_type or "manual")
             await sharing.auto_share(db, recipe)
+            nutrition_auto.schedule(recipe.id)
 
 
 # Au-delà, le texte lu sur une photo est plus qu'un nom de plat ou un menu.
@@ -360,3 +361,4 @@ async def _run_image_extraction(
             # achievement so "Photographe" is reachable
             await _record_achievement(db, "image")
             await sharing.auto_share(db, recipe)
+            nutrition_auto.schedule(recipe.id)

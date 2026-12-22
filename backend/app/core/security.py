@@ -5,6 +5,8 @@ Aucune session cote serveur : le jeton porte l'identifiant et sa date
 d'expiration, ce qui evite une table de sessions a nettoyer.
 """
 
+import hashlib
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -66,3 +68,23 @@ def read_token(token: str) -> uuid.UUID | None:
         return uuid.UUID(payload["sub"])
     except (jwt.PyJWTError, KeyError, ValueError, TypeError):
         return None
+
+
+# Jeton de lecture pour une autre appli (api/integrations.py). Contrairement
+# au jeton de session, il n'expire pas : NutriTrace le garde dans ses
+# reglages, et un lien qui casse tous les 30 jours ne servirait a rien. Il
+# est donc revocable depuis Popote, et seule son empreinte est stockee.
+API_TOKEN_PREFIX = "popote_"
+
+
+def hash_api_token(token: str) -> str:
+    """Empreinte stockee en base. SHA-256 suffit : le jeton porte 256 bits
+    aleatoires, rien a deviner par force brute (contrairement a un mot de
+    passe, qui demande bcrypt)."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def new_api_token() -> tuple[str, str]:
+    """Nouveau jeton de lecture et son empreinte : (jeton, empreinte)."""
+    token = API_TOKEN_PREFIX + secrets.token_urlsafe(32)
+    return token, hash_api_token(token)

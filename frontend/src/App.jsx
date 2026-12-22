@@ -15,6 +15,7 @@ import { Carnets, Carnet } from './pages/Carnets'
 import Partage from './pages/Partage'
 import PartageComptes from './pages/PartageComptes'
 import Sauvegarde from './pages/Sauvegarde'
+import Applis from './pages/Applis'
 import { useAuth } from './auth'
 import { AssistantProvider } from './assistant/Assistant'
 
@@ -64,6 +65,7 @@ export default function App() {
             <Route path="/carnets/:id" element={<Carnet />} />
             <Route path="/partager" element={<PartageComptes />} />
             <Route path="/sauvegarde" element={<Sauvegarde />} />
+            <Route path="/applis" element={<Applis />} />
             {/* Route montee seulement pour un administrateur : sans ça,
                 un non-admin verrait la page avant son erreur 403. */}
             {user.is_admin && <Route path="/comptes" element={<Comptes />} />}

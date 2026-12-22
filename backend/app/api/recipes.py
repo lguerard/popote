@@ -14,7 +14,9 @@ from ..schemas.recipe import (
     CookedIn, CookLogOut, NutritionOut, PantryMatch, PantryRequest, RecipeCreate,
     RecipeOut, RecipeUpdate,
 )
-from ..services import achievement_service, grocery, image_service, sharing, translation_service
+from ..services import (
+    achievement_service, grocery, image_service, nutrition_auto, sharing, translation_service,
+)
 from ..services.extraction_steps import error_text
 
 router = APIRouter(prefix="/recipes", tags=["recipes"])
@@ -83,7 +85,12 @@ def recipe_out(
         translation = translation_service.cached_translation(recipe, lang)
     if pending is None:
         pending = translation is None and translation_service.is_pending(recipe.id, lang)
-    return out.model_copy(update={"translation": translation, "translation_pending": pending})
+    return out.model_copy(update={
+        "translation": translation, "translation_pending": pending,
+        "nutrition_pending": (
+            nutrition_auto.is_pending(recipe.id) and not nutrition_auto.has_nutrition(recipe.nutrition)
+        ),
+    })
 
 
 def _apply_update(recipe: Recipe, data: RecipeUpdate) -> None:
@@ -258,6 +265,7 @@ async def create_recipe(
     await db.refresh(recipe)
     await achievement_service.on_recipe_added(db, recipe.source_type or "manual")
     await sharing.auto_share(db, recipe)
+    nutrition_auto.schedule(recipe.id)
     return recipe_out(recipe, user)
 
 
@@ -288,6 +296,10 @@ async def update_recipe(
     await db.refresh(recipe)
     if recipe.notes and recipe.notes != old_notes:
         await achievement_service.on_notes_saved(db)
+    # Valeurs effacées, ou ingrédients ajoutés à une recette qui n'en avait
+    # pas : estimées en arrière-plan. Jamais remplacées si elles existent.
+    if nutrition_auto.needs_analysis(recipe):
+        nutrition_auto.schedule(recipe.id)
     return recipe_out(recipe, user)
 
 
@@ -305,6 +317,10 @@ async def patch_recipe(
     await db.refresh(recipe)
     if recipe.notes and recipe.notes != old_notes:
         await achievement_service.on_notes_saved(db)
+    # Valeurs effacées, ou ingrédients ajoutés à une recette qui n'en avait
+    # pas : estimées en arrière-plan. Jamais remplacées si elles existent.
+    if nutrition_auto.needs_analysis(recipe):
+        nutrition_auto.schedule(recipe.id)
     return recipe_out(recipe, user)
 
 
@@ -626,6 +642,7 @@ async def _run_reextraction(recipe_id: UUID, replace_image: bool = False, target
             # Dans le try : si la base refuse une valeur, la recette ne doit
             # pas rester « en cours de réextraction » jusqu'au redémarrage.
             await db.commit()
+            nutrition_auto.schedule(recipe.id)
             return
         except TimeoutError:
             await db.rollback()
