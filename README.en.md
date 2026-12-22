@@ -15,7 +15,8 @@ The app and the recipes it produces are in French.
 ### Smart extraction
 
 - **Videos** (YouTube, TikTok, Instagram, and any site supported by yt-dlp)
-  via Whisper `large-v3-turbo` transcription on the GPU
+  via Parakeet v3 transcription on the CPU, or Whisper `large-v3-turbo`
+  for non-European languages
 - **Websites** via headless Playwright (Marmiton, 750g, etc.)
 - **Free text** in any language — automatically converted to French
 - **Photo / OCR** — send a photo of a cookbook page (web interface only
@@ -163,7 +164,8 @@ Internet / LAN
 [FastAPI :8000]
      ├── PostgreSQL :5432   (recipes, planner, achievements)
      ├── Ollama :11434      (LLM gemma4:12b, GPU)
-     └── faster-whisper     (transcription, CUDA GPU)
+     ├── onnx-asr           (Parakeet transcription, CPU)
+     └── faster-whisper     (fallback transcription, CUDA GPU)
 ```
 
 ### Tech stack
@@ -172,7 +174,7 @@ Internet / LAN
 |---|---|
 | Backend | Python 3.11, FastAPI, async SQLAlchemy, asyncpg |
 | Database | PostgreSQL 16, JSONB for ingredients/steps/tags |
-| Transcription | faster-whisper `large-v3-turbo` (int8_float16), CUDA (RTX 3080) |
+| Transcription | Parakeet TDT v3 (int8, CPU); faster-whisper `large-v3-turbo` (int8_float16) as fallback, CUDA (RTX 3080) |
 | Scraping | yt-dlp (videos), Playwright (web) |
 | LLM | Local Ollama `gemma4:12b`, **or** Claude (`claude-sonnet-5-5`, `claude-haiku-5-5` for short tasks) in its place if `CLAUDE_API_KEY` is set |
 | Photos | The vision model reads the recipe directly (Gemma 4 via Ollama, or Claude), Tesseract as a fallback |
@@ -191,7 +193,7 @@ Internet / LAN
 - NVIDIA GPU (tested on an RTX 3080, 10 GB VRAM)
 - Docker + Docker Compose v2
 - NVIDIA Container Toolkit
-- ~20 GB of disk (Ollama + Whisper models)
+- ~20 GB of disk (Ollama, Parakeet and Whisper models)
 
 ### Android
 
@@ -240,9 +242,10 @@ For the full deployment with Cloudflare Tunnel and external access, see
 | `CLAUDE_MODEL` | `claude-sonnet-5-5` | Claude model: recipe extraction and photo reading |
 | `CLAUDE_FAST_MODEL` | `claude-haiku-5-5` | Claude model for short tasks: nutrition, dish description |
 | `AUTO_NUTRITION` | `true` | Estimates nutrition values by itself for recipes that have none, one at a time and never during an extraction (`false`: only the "Analyze" button) |
+| `TRANSCRIPTION_ENGINE` | `parakeet` | `parakeet` (Whisper as fallback) or `whisper` for every video |
 | `WHISPER_MODEL` | `large-v3-turbo` | Whisper model |
 | `WHISPER_COMPUTE_TYPE` | `int8_float16` | Whisper precision on the GPU (`float16` possible) |
-| `WHISPER_IDLE_UNLOAD_SECONDS` | `300` | Unloads the CPU Whisper model after this idle time (on GPU: after each video) |
+| `WHISPER_IDLE_UNLOAD_SECONDS` | `300` | Unloads Parakeet and the CPU Whisper model after this idle time (Whisper on GPU: after each video) |
 | `WHISPER_DEVICE` | `cuda` | `cuda` or `cpu` |
 | `SECRET_KEY` | `changeme` | FastAPI secret key |
 | `PORT` | `80` | Exposed HTTP port |

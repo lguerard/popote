@@ -14,7 +14,7 @@ import yt_dlp
 from faster_whisper import WhisperModel
 
 from ..config import settings
-from . import recipe_parsing
+from . import parakeet, recipe_parsing
 
 logger = logging.getLogger(__name__)
 
@@ -423,21 +423,42 @@ def _fetch_subtitles(url: str, info: dict) -> str:
     return ""
 
 
-def _download_audio_and_transcribe(url: str) -> str:
-    with tempfile.TemporaryDirectory() as tmpdir:
-        # Pas de conversion WAV via ffmpeg : faster-whisper décode directement
-        # m4a/webm/mp4, la conversion ne faisait que coûter du temps.
-        opts = {
-            **_ydl_base(),
-            "format": "bestaudio[ext=m4a]/bestaudio/best",
-            "outtmpl": os.path.join(tmpdir, "audio.%(ext)s"),
-        }
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            ydl.extract_info(url, download=True)
-        files = [os.path.join(tmpdir, f) for f in os.listdir(tmpdir) if not f.endswith(".part")]
-        if not files:
-            raise RuntimeError("Téléchargement audio échoué")
-        return _transcribe(max(files, key=os.path.getsize))
+def _download_audio(url: str, folder: str) -> str:
+    # Pas de conversion WAV via ffmpeg : faster-whisper décode directement
+    # m4a/webm/mp4, la conversion ne faisait que coûter du temps.
+    opts = {
+        **_ydl_base(),
+        "format": "bestaudio[ext=m4a]/bestaudio/best",
+        "outtmpl": os.path.join(folder, "audio.%(ext)s"),
+    }
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        ydl.extract_info(url, download=True)
+    files = [os.path.join(folder, f) for f in os.listdir(folder) if not f.endswith(".part")]
+    if not files:
+        raise RuntimeError("Téléchargement audio échoué")
+    return max(files, key=os.path.getsize)
+
+
+async def _download_and_transcribe(url: str) -> str:
+    """Parakeet d'abord (sauf TRANSCRIPTION_ENGINE=whisper), Whisper sinon.
+
+    Whisper prend le relais pour les langues que Parakeet ne connaît pas et
+    quand il échoue. Ollama n'est déchargé du GPU que dans ce cas.
+    """
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
+        audio = await asyncio.to_thread(_download_audio, url, tmpdir)
+        if settings.transcription_engine == "parakeet":
+            try:
+                text = await asyncio.to_thread(parakeet.transcribe, audio)
+                if text is not None:
+                    logger.info("vidéo %s : audio transcrit par Parakeet", url)
+                    return text
+            except Exception:
+                logger.warning("Parakeet en échec pour %s, essai avec Whisper", url, exc_info=True)
+        await _free_gpu_for_whisper()
+        text = await asyncio.to_thread(_transcribe, audio)
+        logger.info("vidéo %s : audio transcrit par Whisper", url)
+        return text
 
 
 async def _noop_progress(_message: str) -> None:
@@ -468,9 +489,9 @@ async def video_to_text(
 
     1. Légende contenant déjà ingrédients ET étapes : aucun téléchargement.
     2. Sous-titres (auteur ou automatiques) : quelques Ko au lieu de l'audio.
-    3. Sinon, audio + Whisper, de loin l'étape la plus lente.
+    3. Sinon, audio + Parakeet ou Whisper, de loin l'étape la plus lente.
 
-    yt-dlp et Whisper sont bloquants : chaque étape tourne dans un thread
+    yt-dlp et la transcription sont bloquants : chaque étape tourne dans un thread
     pour que la boucle d'événements (et les autres requêtes) reste libre.
     """
     progress = progress or _noop_progress
@@ -489,13 +510,11 @@ async def video_to_text(
         logger.info("vidéo %s : sous-titres utilisés", url)
     else:
         await progress("Transcription de l'audio de la vidéo…")
-        await _free_gpu_for_whisper()
         try:
-            transcript = await asyncio.to_thread(_download_audio_and_transcribe, url)
-            logger.info("vidéo %s : audio transcrit par Whisper", url)
+            transcript = await _download_and_transcribe(url)
         except Exception:
             # L'audio n'est qu'une des sources : la légende et le texte affiché
-            # à l'écran peuvent suffire. Un échec de Whisper ne doit pas faire
+            # à l'écran peuvent suffire. Un échec ici ne doit pas faire
             # échouer toute l'extraction.
             logger.warning("Transcription impossible pour %s", url, exc_info=True)
             transcript = ""

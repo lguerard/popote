@@ -16,6 +16,9 @@ yt-dlp[default,curl-cffi]
 gallery-dl
 # 1.1.x : modèle large-v3-turbo connu par son nom, VAD Silero v5.
 faster-whisper==1.1.1
+# Parakeet TDT v3 (transcription, voir services/parakeet.py), sur le même
+# onnxruntime que faster-whisper. hub : modèle téléchargé de Hugging Face.
+onnx-asr[hub]==0.13.0
 playwright==1.48.0
 beautifulsoup4==4.12.3
 # Recettes publiées par les sites : lecteurs dédiés pour 700+ sites et

@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic_settings import BaseSettings
 
 
@@ -23,6 +25,10 @@ class Settings(BaseSettings):
     # pas (au démarrage, puis à chaque ajout) : services/nutrition_auto.py.
     auto_nutrition: bool = True
     secret_key: str = "changeme"
+    # Transcription des vidéos. parakeet : sur processeur, Whisper prenant le
+    # relais pour les langues qu'il ne connaît pas (services/parakeet.py).
+    # whisper : Whisper pour tout.
+    transcription_engine: Literal["parakeet", "whisper"] = "parakeet"
     # large-v3-turbo : décodeur réduit (4 couches au lieu de 32), plusieurs
     # fois plus rapide que large-v3 pour une précision très proche, ~1 Go
     # de VRAM en int8_float16.
