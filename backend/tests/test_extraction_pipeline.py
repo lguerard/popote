@@ -232,9 +232,12 @@ def _run_video(monkeypatch, info, subtitles=""):
     calls = []
     monkeypatch.setattr(video_service, "_fetch_info", lambda url: info)
     monkeypatch.setattr(video_service, "_fetch_subtitles", lambda url, i: calls.append("subs") or subtitles)
-    monkeypatch.setattr(
-        video_service, "_download_audio_and_transcribe", lambda url: calls.append("whisper") or "transcription",
-    )
+
+    async def transcribe(url):
+        calls.append("audio")
+        return "transcription"
+
+    monkeypatch.setattr(video_service, "_download_and_transcribe", transcribe)
     text, thumbnail = asyncio.run(video_service.video_to_text("https://instagram.com/reel/x"))
     return text, thumbnail, calls
 
@@ -244,14 +247,14 @@ def test_video_with_full_recipe_in_caption_skips_download(monkeypatch):
     assert calls == [] and "125g de margarine" in text and thumbnail == "t.jpg"
 
 
-def test_video_prefers_subtitles_over_whisper(monkeypatch):
+def test_video_prefers_subtitles_over_transcription(monkeypatch):
     text, _, calls = _run_video(monkeypatch, {"description": "Abonnez-vous !"}, subtitles="on mélange la farine")
     assert calls == ["subs"] and "on mélange la farine" in text and "Abonnez-vous" in text
 
 
-def test_video_falls_back_to_whisper(monkeypatch):
+def test_video_falls_back_to_transcription(monkeypatch):
     text, _, calls = _run_video(monkeypatch, {"description": ""})
-    assert calls == ["subs", "whisper"] and "transcription" in text
+    assert calls == ["subs", "audio"] and "transcription" in text
 
 
 # ---------------------------------------------------------------------------
@@ -371,10 +374,10 @@ def test_video_survives_a_failed_transcription(monkeypatch):
     monkeypatch.setattr(video_service, "_fetch_info", lambda url: {"description": "Recette en description ?"})
     monkeypatch.setattr(video_service, "_fetch_subtitles", lambda url, i: "")
 
-    def boom(url):
+    async def boom(url):
         raise ValueError("max() arg is an empty sequence")
 
-    monkeypatch.setattr(video_service, "_download_audio_and_transcribe", boom)
+    monkeypatch.setattr(video_service, "_download_and_transcribe", boom)
     monkeypatch.setattr(video_service, "_ocr_video_text", lambda url: "200 g de farine\n2 œufs")
     text, _ = asyncio.run(video_service.video_to_text("https://instagram.com/reel/x"))
     assert "Recette en description ?" in text and "200 g de farine" in text

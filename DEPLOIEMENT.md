@@ -101,8 +101,10 @@ docker compose up -d --build
 > Surveiller avec : `docker compose logs -f ollama`
 
 > **GPU partagé (10 Go)** : Popote n'utilise qu'un gros modèle à la fois.
-> `gemma4:12b` (~8 Go) sert au texte ET aux photos ; Whisper
-> (`large-v3-turbo`, ~1 Go, téléchargé à la première vidéo) et la génération
+> `gemma4:12b` (~8 Go) sert au texte ET aux photos ; les vidéos sont
+> transcrites par Parakeet sur le processeur (~700 Mo téléchargés à la
+> première vidéo). Whisper (`large-v3-turbo`, ~1 Go, pour les langues que
+> Parakeet ne connaît pas) et la génération
 > d'image déchargent Ollama avant de tourner, puis libèrent la carte dès
 > qu'ils ont fini. Si d'autres services utilisent le même serveur Ollama
 > (Paperless…), ils doivent demander la **même fenêtre de contexte** que

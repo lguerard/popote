@@ -119,6 +119,7 @@ services:
       # attend la validation d'un administrateur (page Comptes). Seul le
       # tout premier compte est approuve d'office et devient admin.
       ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
+      TRANSCRIPTION_ENGINE: ${TRANSCRIPTION_ENGINE:-parakeet}
       WHISPER_MODEL: ${WHISPER_MODEL:-large-v3-turbo}
       WHISPER_DEVICE: ${WHISPER_DEVICE:-cuda}
       WHISPER_COMPUTE_TYPE: ${WHISPER_COMPUTE_TYPE:-int8_float16}
@@ -129,10 +130,14 @@ services:
       YTDLP_AUTO_UPDATE: ${YTDLP_AUTO_UPDATE:-true}
     volumes:
       - media_data:/app/media
+      # Modèles de transcription (Parakeet ~700 Mo, Whisper) : sans volume,
+      # ils sont retéléchargés à chaque recréation du conteneur.
+      - backend_models:/root/.cache/huggingface
       # Optionnel : cookies d'un compte Instagram (cookies/cookies.txt) pour
       # les reels qui exigent une connexion. Voir DEPLOIEMENT.md.
       - ./cookies:/app/cookies:ro
-    # GPU utilisé par Whisper seulement (transcription des vidéos) : OCR
+    # GPU utilisé par Whisper seulement (langues inconnues de Parakeet, qui
+    # tourne sur CPU, ou TRANSCRIPTION_ENGINE=whisper) : OCR
     # Tesseract, yt-dlp, gallery-dl, Chromium et ffmpeg tournent sur CPU.
     # La réservation n'occupe aucune VRAM tant que Whisper ne charge pas
     # de modèle, et Whisper libère la carte après chaque transcription.
@@ -156,4 +161,5 @@ volumes:
   db_data:
   ollama_data:
   media_data:
+  backend_models:
   imagegen_models:
