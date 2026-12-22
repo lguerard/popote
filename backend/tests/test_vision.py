@@ -210,6 +210,28 @@ def test_photo_of_a_dish_goes_to_recipe_for_dish(monkeypatch):
     assert calls == ["vision", "ocr", "dish"] and recipe.title == "Lasagnes"
 
 
+def test_photo_import_corrects_a_recipe_written_in_the_wrong_language(monkeypatch):
+    from app.services import translation_service
+
+    async def fake_translate(**kwargs):
+        assert (kwargs["source_lang"], kwargs["target_lang"]) == ("en", "fr")
+        return {"title": "Chocolat chaud", "description": None, "ingredients": [], "steps": [], "tags": []}
+
+    monkeypatch.setattr(translation_service, "translate_recipe_content", fake_translate)
+    recipe, calls = _run_photo_import(monkeypatch, vision={
+        "title": "Hot chocolate", "ingredients": [],
+        "steps": [{"text": "Add the chocolate to the milk, then stir until melted, for 5 minutes."}],
+    })
+    assert calls == ["vision"] and recipe.title == "Chocolat chaud"
+
+
+def test_photo_import_keeps_english_units_for_an_english_account(monkeypatch):
+    recipe, _ = _run_photo_import(monkeypatch, target_lang="en", vision={
+        "title": "Pancakes", "steps": [], "ingredients": [{"quantity": "2", "unit": "c. à s.", "name": "sugar"}],
+    })
+    assert recipe.ingredients[0]["unit"] == "tbsp"
+
+
 def test_large_photos_are_downscaled_before_upload():
     pytest.importorskip("PIL")
     import io

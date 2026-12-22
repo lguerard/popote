@@ -3,7 +3,7 @@
 Sert aussi, dans l'autre sens, à l'extraction : une recette lue telle quelle
 sur un site (données structurées) dans l'autre langue que celle du compte
 est traduite avant d'être enregistrée (translate_recipe_content avec
-source_lang/target_lang, voir extractor._in_account_language).
+source_lang/target_lang, voir extractor.in_account_language).
 
 Les recettes sont enregistrées en français (l'extraction traduit tout, voir
 SYSTEM_PROMPT dans llm_service.py). Un compte en anglais en voit une
@@ -49,7 +49,7 @@ SUPPORTED_LANGUAGES = {"en"}
 # Langues entre lesquelles le contenu peut être traduit, dans un sens ou
 # dans l'autre. L'affichage (SUPPORTED_LANGUAGES) ne traduit que vers
 # l'anglais ; l'extraction traduit aussi vers le français une recette lue
-# telle quelle sur un site anglophone (voir extractor._in_account_language).
+# telle quelle sur un site anglophone (voir extractor.in_account_language).
 TRANSLATION_LANGUAGES = ("fr", "en")
 
 # Ce qui change d'un sens à l'autre : le nom des langues, les unités, les

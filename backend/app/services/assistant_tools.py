@@ -566,7 +566,7 @@ async def create_recipe(ctx: ToolContext, args: CreateArgs) -> ToolOutcome:
         servings=args.portions,
         prep_time=args.preparation_min or None,
         cook_time=args.cuisson_min or None,
-        ingredients=ingredients,
+        ingredients=recipe_parsing.units_in_language(ingredients, language),
         steps=recipe_parsing.steps_from_pairs((None, s) for s in steps),
         tags=recipe_parsing.normalize_tags(["assistant"] + list(args.tags or [])),
     )

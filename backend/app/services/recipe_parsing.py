@@ -183,6 +183,35 @@ def canonical_unit(unit: str | None) -> str | None:
     return raw.lower().rstrip(".")
 
 
+# Unités françaises de canonical_unit → recette rédigée en anglais.
+_UNITS_EN = {
+    "c. à s.": "tbsp", "c. à c.": "tsp", "tasse": "cup", "tasses": "cups", "verre": "glass", "verres": "glasses",
+    "bol": "bowl", "bols": "bowls", "pincée": "pinch", "pincées": "pinches", "sachet": "packet",
+    "sachets": "packets", "gousse": "clove", "gousses": "cloves", "tranche": "slice", "tranches": "slices",
+    "boîte": "can", "boîtes": "cans", "pot": "jar", "pots": "jars", "feuille": "leaf", "feuilles": "leaves",
+    "brin": "sprig", "brins": "sprigs", "botte": "bunch", "bottes": "bunches", "poignée": "handful",
+    "poignées": "handfuls", "morceau": "piece", "morceaux": "pieces",
+}
+
+
+def units_in_language(ingredients, lang: str) -> list:
+    """Ingrédients avec leurs unités dans la langue de rédaction de la recette.
+
+    canonical_unit ramène tout au français (« tbsp » → « c. à s. ») pour que
+    la liste de courses additionne les mêmes unités ; une recette rédigée en
+    anglais affichait donc « 2 c. à s. olive oil ». La liste de courses
+    repasse par canonical_unit : elle additionne toujours aussi bien.
+    """
+    items = as_list(ingredients)
+    if lang != "en":
+        return items
+    return [
+        {**item, "unit": _UNITS_EN.get(item["unit"], item["unit"])}
+        if isinstance(item, dict) and item.get("unit") else item
+        for item in items
+    ]
+
+
 def parse_ingredient_line(line: str) -> dict:
     """« 2 gousses d'ail (hachées) » → quantité, unité, nom, précisions."""
     text = clean_text(line)
