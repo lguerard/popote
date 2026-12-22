@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { getRecipe, updateRecipe, uploadThumbnail, generateThumbnail } from '../api'
 import { useAuth } from '../auth'
+import { fromRows, toRows } from '../lignesRecette'
 
 export default function ModifierRecette() {
   const { t } = useAuth()
@@ -216,7 +217,7 @@ export default function ModifierRecette() {
         />
       </div>
 
-      {/* Ingrédients */}
+      {/* Ingrédients : sur téléphone, le nom prend sa propre ligne. */}
       <div>
         <div className="flex items-center justify-between mb-2">
           <label className={labelCls + ' mb-0'}>{t('modifier.ingredients')}</label>
@@ -230,11 +231,11 @@ export default function ModifierRecette() {
             <SectionRow key={i} value={ing.title} onChange={setRow('ingredients', i, 'title')}
               onRemove={() => removeIngredient(i)} inputCls={inputCls} />
           ) : (
-            <div key={i} className="flex gap-2 items-center">
+            <div key={i} className="flex flex-wrap sm:flex-nowrap gap-2 items-center max-sm:border-b max-sm:border-orange-100 max-sm:pb-3">
               <input placeholder={t('modifier.qty')} value={ing.quantity || ''} onChange={setIngredient(i, 'quantity')} className={fieldCls + ' w-16'} />
               <input placeholder={t('modifier.unit')} value={ing.unit || ''} onChange={setIngredient(i, 'unit')} className={fieldCls + ' w-20'} />
-              <input placeholder={t('modifier.ingredient')} value={ing.name || ''} onChange={setIngredient(i, 'name')} className={fieldCls + ' flex-1 min-w-0'} required />
-              <input placeholder={t('modifier.notes')} value={ing.notes || ''} onChange={setIngredient(i, 'notes')} className={fieldCls + ' w-28'} />
+              <input placeholder={t('modifier.ingredient')} value={ing.name || ''} onChange={setIngredient(i, 'name')} className={fieldCls + ' order-first basis-full sm:order-none sm:basis-0 flex-1 min-w-0'} required />
+              <input placeholder={t('modifier.notes')} value={ing.notes || ''} onChange={setIngredient(i, 'notes')} className={fieldCls + ' flex-1 min-w-0 sm:flex-none sm:w-28'} />
               <button type="button" onClick={() => removeIngredient(i)} className="text-red-400 hover:text-red-600 text-lg">×</button>
             </div>
           ))}
@@ -281,32 +282,6 @@ export default function ModifierRecette() {
       </button>
     </form>
   )
-}
-
-// Liste enregistrée → lignes du formulaire, avec un intertitre à chaque
-// changement de section (un intertitre vide = retour « sans section »).
-function toRows(items = []) {
-  const rows = []
-  let current = null
-  for (const { section, ...item } of items) {
-    const next = section || null
-    if (next !== current) rows.push({ isSection: true, title: next || '' })
-    current = next
-    rows.push(item)
-  }
-  return rows
-}
-
-// Lignes du formulaire → liste enregistrée : chaque élément prend la section
-// du dernier intertitre au-dessus de lui.
-function fromRows(rows) {
-  let section = null
-  const items = []
-  for (const row of rows) {
-    if (row.isSection) section = row.title.trim() || null
-    else items.push(section ? { ...row, section } : row)
-  }
-  return items
 }
 
 // Numéros des étapes (les intertitres ne comptent pas).
