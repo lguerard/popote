@@ -1,3 +1,6 @@
+# backend, frontend et imagegen : images publiées sur GitHub à chaque fusion
+# (.github/workflows/ci.yml). `docker compose pull` les télécharge ; `--build`
+# les construit ici à partir du code. POPOTE_VERSION (v0.33.0…) en fige une.
 services:
   db:
     image: postgres:16-alpine
@@ -57,6 +60,7 @@ services:
               capabilities: [gpu]
 
   imagegen:
+    image: ghcr.io/lguerard/popote-imagegen:${POPOTE_VERSION:-latest}
     build: ./imagegen
     restart: unless-stopped
     volumes:
@@ -80,6 +84,7 @@ services:
               capabilities: [gpu]
 
   backend:
+    image: ghcr.io/lguerard/popote-backend:${POPOTE_VERSION:-latest}
     build: ./backend
     restart: unless-stopped
     depends_on:
@@ -150,6 +155,7 @@ services:
               capabilities: [gpu]
 
   frontend:
+    image: ghcr.io/lguerard/popote-frontend:${POPOTE_VERSION:-latest}
     build: ./frontend
     restart: unless-stopped
     ports:

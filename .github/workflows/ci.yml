@@ -96,6 +96,8 @@ jobs:
     name: Release
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -223,3 +225,63 @@ jobs:
           files: popote-*.apk
           draft: false
           prerelease: false
+
+  # ── Images Docker — push to main ─────────────────────────────────────────────
+  # Publiées sur ghcr.io : le serveur les télécharge au lieu de les construire.
+  # Attend la release pour en reprendre le numéro, mais publie `latest` même
+  # si elle échoue : seuls les tests bloquent.
+  docker-images:
+    name: Image ${{ matrix.service }}
+    needs: [backend-tests, build-frontend, release]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      needs.backend-tests.result == 'success' &&
+      needs.build-frontend.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    # Deux fusions rapprochées : la plus ancienne ne doit pas publier `latest`
+    # après la plus récente.
+    concurrency:
+      group: docker-${{ matrix.service }}
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, frontend, imagegen]
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/popote-${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # torch et ses bibliothèques CUDA ne tiennent pas à côté des outils
+      # préinstallés, inutiles ici.
+      - name: Free disk space
+        if: matrix.service == 'imagegen'
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          df -h /
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: ./${{ matrix.service }}
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ needs.release.result == 'success' && format('{0}:{1}', env.IMAGE, needs.release.outputs.tag) || '' }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          # Les couches inchangées sont reprises de l'image précédente, et rien
+          # n'y dépend du commit (d'où provenance: false) : un service non
+          # modifié garde la même image, sans mise à jour à faire au serveur.
+          cache-from: type=registry,ref=${{ env.IMAGE }}:latest
+          cache-to: type=inline
+          provenance: false

@@ -249,6 +249,7 @@ For the full deployment with Cloudflare Tunnel and external access, see
 | `WHISPER_DEVICE` | `cuda` | `cuda` or `cpu` |
 | `SECRET_KEY` | `changeme` | FastAPI secret key |
 | `PORT` | `80` | Exposed HTTP port |
+| `POPOTE_VERSION` | `latest` | Docker image version, e.g. `v0.33.0` to pin one |
 
 To score another Ollama model on your own recipes before switching:
 `python -m app.scripts.model_eval --model <model>` in the backend container
@@ -266,6 +267,8 @@ Every push to `main` automatically:
 3. Builds the signed Android APK (`versionCode` and `versionName` injected)
 4. Creates an annotated git tag (`v0.x.y`)
 5. Creates a GitHub Release with the APK attached
+6. Publishes the Docker images to `ghcr.io/lguerard/popote-backend`,
+   `popote-frontend` and `popote-imagegen`, tagged `latest` and with the version
 
 Secrets required in **Settings → Secrets → Actions**:
 

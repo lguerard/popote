@@ -94,7 +94,7 @@ SECRET_KEY=une-cle-secrete-aleatoire
 ### 4.3 Premier démarrage
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 ```
 
 > **Premier démarrage** : Ollama va télécharger le modèle `gemma4:12b` (~8 GB).
@@ -234,8 +234,17 @@ Si Cloudflare Tunnel est configuré :
 ```bash
 cd ~/server_setup/popote
 git pull
-./scripts/demarrer.sh --build
+docker compose pull backend frontend imagegen
+./scripts/demarrer.sh
 ```
+
+Les images sont publiées sur GitHub (`ghcr.io`) à chaque fusion : rien n'est
+construit sur le serveur. Un outil qui surveille les images peut les mettre à
+jour seul, mais `git pull` reste nécessaire quand `docker-compose.yml` ou
+`.env.example` changent. Pour construire à partir du code :
+`./scripts/demarrer.sh --build`. Pour revenir à une version précédente :
+`POPOTE_VERSION=v0.33.0` dans `.env` (première version publiée : v0.33.0),
+puis les mêmes commandes.
 
 `scripts/demarrer.sh` fait un `docker compose up -d` ; si les conteneurs GPU
 ne peuvent pas démarrer (pilote NVIDIA en panne), il relance Popote **en mode
@@ -406,8 +415,8 @@ proposée par l'IA, marquée « à vérifier ».)
 - **TikTok : « Unexpected response from webpage request »**, précédé de
   « no impersonate target is available » : TikTok ne répond plus qu'aux
   requêtes qui imitent un vrai navigateur, ce que yt-dlp fait avec
-  `curl_cffi`. L'image l'installe depuis la v0.21.1 : reconstruire
-  (`./scripts/demarrer.sh --build`). Vérifier avec
+  `curl_cffi`. L'image l'installe depuis la v0.21.1 : mettre
+  Popote à jour (§7). Vérifier avec
   `docker compose exec backend python -m yt_dlp --list-impersonate-targets` :
   la liste doit contenir des cibles « curl_cffi ».
 - **Instagram exige une connexion** (« login required », « rate-limit » ;
