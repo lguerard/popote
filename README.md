@@ -34,6 +34,9 @@ brut, ou photo — accompagnée d'une application Android native.
 - Analyse nutritionnelle par portion (IA), automatique : au démarrage pour
   les recettes qui n'en ont pas, puis à chaque ajout (`AUTO_NUTRITION`)
 - Notes personnelles par recette
+- Appli Android en français ou en anglais, selon la langue du compte (Paramètres → Langue)
+- Appli Android hors ligne : la dernière liste reçue et les fiches ouvertes restent
+  lisibles quand le serveur ne répond pas (lecture seule)
 - Appli Android : thème clair, sombre ou celui du téléphone ; couleurs Material You
   (fond d'écran, Android 12+), orange Popote ou une couleur au choix
 - **Sauvegarde** : toutes les recettes (images, notes, avis, historique,

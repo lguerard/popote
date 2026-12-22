@@ -6,6 +6,7 @@ from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import settings
+from ..core.login_guard import guard
 from ..core.security import (
     create_token,
     hash_password,
@@ -60,7 +61,12 @@ async def register(data: RegisterIn, db: AsyncSession = Depends(get_db)):
     """
     if password_too_long(data.password):
         raise HTTPException(400, "Mot de passe trop long (72 octets maximum)")
-    if not settings.allow_signup:
+    premier = (await db.execute(
+        select(func.count()).select_from(User)
+    )).scalar_one() == 0
+    # Le premier compte s'inscrit toujours : sans lui, une instance neuve aux
+    # inscriptions fermees ne pourrait jamais etre utilisee.
+    if not settings.allow_signup and not premier:
         raise HTTPException(403, "Les inscriptions sont fermees sur cette instance")
 
     exists = (await db.execute(
@@ -68,10 +74,6 @@ async def register(data: RegisterIn, db: AsyncSession = Depends(get_db)):
     )).scalar_one_or_none()
     if exists:
         raise HTTPException(409, "Un compte existe deja avec cette adresse")
-
-    premier = (await db.execute(
-        select(func.count()).select_from(User)
-    )).scalar_one() == 0
 
     user = User(
         email=data.email,
@@ -101,6 +103,15 @@ async def register(data: RegisterIn, db: AsyncSession = Depends(get_db)):
 
 @router.post("/login", response_model=TokenOut)
 async def login(data: LoginIn, db: AsyncSession = Depends(get_db)):
+    # Avant toute lecture en base : la reponse est la meme que l'adresse
+    # ait un compte ou non.
+    attente = guard.attempt(data.email)
+    if attente is not None:
+        raise HTTPException(
+            429,
+            f"Trop d'essais. Reessaie dans {-(-attente // 60)} min.",
+            headers={"Retry-After": str(attente)},
+        )
     user = (await db.execute(
         select(User).where(User.email == data.email)
     )).scalar_one_or_none()
@@ -108,6 +119,7 @@ async def login(data: LoginIn, db: AsyncSession = Depends(get_db)):
     # distinguer les deux dirait quelles adresses sont enregistrees.
     if user is None or not verify_password(data.password, user.password_hash):
         raise HTTPException(401, "Adresse ou mot de passe incorrect")
+    guard.success(data.email)
     # En revanche, une fois le mot de passe prouve, la personne a le droit
     # de savoir ou en est sa demande.
     if user.status == UserStatus.pending.value:

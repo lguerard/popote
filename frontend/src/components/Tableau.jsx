@@ -4,6 +4,7 @@ import { getMealPlans, getRecipe, getShoppingItems } from '../api'
 import { useAssistant } from '../assistant/Assistant'
 import { useAuth } from '../auth'
 import { libelleCategorie } from '../i18n'
+import { largeurs } from '../accueilBlocs'
 import { contenuAffiche, DELAI_RELECTURE_TRADUCTION } from '../contenuRecette'
 
 // Dates locales au format AAAA-MM-JJ (celles du planning).
@@ -12,8 +13,9 @@ const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
 /**
  * Haut de l'accueil, en tuiles : le repas prévu aujourd'hui, les dîners des
  * 7 prochains jours, les courses et une idée à demander à l'assistant.
+ * Seuls les blocs de `affiches` sont montrés, et leurs données chargées.
  */
-export default function Tableau() {
+export default function Tableau({ affiches }) {
   const { ouvrir, setDraft } = useAssistant()
   const { t, lang } = useAuth()
   const weekday = (d) => d.toLocaleDateString(t('common.locale'), { weekday: 'long' })
@@ -29,8 +31,9 @@ export default function Tableau() {
   const { data: plans = [] } = useQuery({
     queryKey: ['meal-plans', { from, to }],
     queryFn: () => getMealPlans({ date_from: from, date_to: to }),
+    enabled: ['soir', 'semaine', 'assistant'].some(b => affiches.has(b)),
   })
-  const { data: shopping } = useQuery({ queryKey: ['shopping-items'], queryFn: getShoppingItems })
+  const { data: shopping } = useQuery({ queryKey: ['shopping-items'], queryFn: getShoppingItems, enabled: affiches.has('courses') })
 
   // Avant 14 h, le déjeuner d'abord ; ensuite le dîner.
   const todays = plans.filter(p => p.date === from)
@@ -39,7 +42,7 @@ export default function Tableau() {
   const { data: brute } = useQuery({
     queryKey: ['recipe', plan?.recipe_id],
     queryFn: () => getRecipe(plan.recipe_id),
-    enabled: !!plan,
+    enabled: !!plan && affiches.has('soir'),
     refetchInterval: (query) => (query.state.data?.translation_pending ? DELAI_RELECTURE_TRADUCTION : false),
   })
   // Affichage seulement : dans la langue du compte quand elle est traduite.
@@ -57,10 +60,13 @@ export default function Tableau() {
 
   const total = (recipe?.prep_time || 0) + (recipe?.cook_time || 0)
 
+  if (!affiches.size) return null
+  const largeur = largeurs(affiches)
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-10">
       {/* Ce soir */}
-      <section aria-label={t('tableau.plannedMeal')} className="lg:col-span-7 lg:row-span-2 relative overflow-hidden rounded-[32px] bg-[#2B1608] text-white p-7 flex flex-col gap-4 min-h-[340px]">
+      {affiches.has('soir') && <section aria-label={t('tableau.plannedMeal')} className={`${largeur.soir} lg:row-span-2 relative overflow-hidden rounded-[32px] bg-[#2B1608] text-white p-7 flex flex-col gap-4 min-h-[340px]`}>
         <div aria-hidden="true" className="absolute -right-10 -top-10 w-36 h-36 sm:-right-12 sm:-top-12 sm:w-64 sm:h-64 rounded-full bg-[#3D2213] p-3 sm:p-5">
           {(recipe?.thumbnail_url || plan?.recipe_thumbnail) ? (
             <img src={recipe?.thumbnail_url || plan?.recipe_thumbnail} alt="" className="w-full h-full rounded-full object-cover" />
@@ -125,10 +131,10 @@ export default function Tableau() {
             </div>
           </>
         )}
-      </section>
+      </section>}
 
       {/* Dîners de la semaine */}
-      <section aria-label={t('tableau.weekDinners')} className="lg:col-span-5 lg:row-span-2 rounded-[32px] bg-sky-100 text-[#13223F] p-6 flex flex-col gap-3">
+      {affiches.has('semaine') && <section aria-label={t('tableau.weekDinners')} className={`${largeur.semaine} lg:row-span-2 rounded-[32px] bg-sky-100 text-[#13223F] p-6 flex flex-col gap-3`}>
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="font-extrabold">{t('tableau.weekDinners')}</h2>
           <Link to="/planning" className="text-sm font-bold text-[#1F3A6B] hover:underline">{t('nav.planning')}</Link>
@@ -154,10 +160,10 @@ export default function Tableau() {
             )
           })}
         </ul>
-      </section>
+      </section>}
 
       {/* Courses */}
-      <Link to="/courses" aria-label={t('tableau.shoppingList')} className="lg:col-span-4 rounded-[32px] bg-amber-100 text-[#3D2E00] p-6 flex flex-col gap-3 hover:bg-amber-200/70 transition-colors">
+      {affiches.has('courses') && <Link to="/courses" aria-label={t('tableau.shoppingList')} className={`${largeur.bas} rounded-[32px] bg-amber-100 text-[#3D2E00] p-6 flex flex-col gap-3 hover:bg-amber-200/70 transition-colors`}>
         <h2 className="font-extrabold">{t('nav.shopping')}</h2>
         <span className="font-display text-4xl font-extrabold leading-none tracking-tight">
           {items.length === 0 ? t('tableau.emptyList') : left === 0 ? t('tableau.allPicked') : t('tableau.toPick', { n: left })}
@@ -170,17 +176,17 @@ export default function Tableau() {
         <p className="text-sm font-semibold">
           {items.length > 0 ? t('tableau.inCart', { done, total: items.length }) : t('tableau.addFromPlanning')}
         </p>
-      </Link>
+      </Link>}
 
       {/* Frigo */}
-      <Link to="/frigo" className="lg:col-span-4 rounded-[32px] bg-white border border-orange-100 p-6 flex flex-col gap-3 hover:border-orange-300 transition-colors">
+      {affiches.has('frigo') && <Link to="/frigo" className={`${largeur.bas} rounded-[32px] bg-white border border-orange-100 p-6 flex flex-col gap-3 hover:border-orange-300 transition-colors`}>
         <h2 className="font-extrabold">{t('nav.fridge')}</h2>
         <p className="font-display text-2xl font-extrabold leading-tight">{t('tableau.fridgeQuestion')}</p>
         <span className="mt-auto text-sm font-bold text-orange-700">{t('tableau.pickIngredients')}</span>
-      </Link>
+      </Link>}
 
       {/* Idée de l'assistant */}
-      <section aria-label={t('tableau.assistantIdea')} className="lg:col-span-4 rounded-[32px] bg-green-100 text-[#17301A] p-6 flex flex-col gap-3">
+      {affiches.has('assistant') && <section aria-label={t('tableau.assistantIdea')} className={`${largeur.bas} rounded-[32px] bg-green-100 text-[#17301A] p-6 flex flex-col gap-3`}>
         <span className="text-sm font-extrabold uppercase tracking-wider">{t('tableau.idea')}</span>
         <p className="text-lg font-bold leading-snug">
           {firstFree
@@ -194,7 +200,7 @@ export default function Tableau() {
           className="mt-auto self-start h-11 inline-flex items-center rounded-full bg-[#17301A] text-white px-5 font-bold hover:bg-[#24482a] transition-colors">
           {t('tableau.askAssistant')}
         </button>
-      </section>
+      </section>}
     </div>
   )
 }

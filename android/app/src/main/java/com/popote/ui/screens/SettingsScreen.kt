@@ -1,5 +1,6 @@
 package com.popote.ui.screens
 
+import com.popote.data.tr
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -24,13 +25,15 @@ fun SettingsScreen(
     val currentUrl by vm.serverUrl.collectAsState(initial = "")
     val testResult by vm.testResult.collectAsState()
     val userName by vm.userName.collectAsState(initial = null)
+    val langueError by vm.langueError.collectAsState()
+    val langueSaving by vm.langueSaving.collectAsState()
     var urlInput by remember(currentUrl) { mutableStateOf(currentUrl) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Paramètres") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") } },
+                title = { Text(tr("Paramètres")) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Retour")) } },
             )
         }
     ) { padding ->
@@ -38,9 +41,9 @@ fun SettingsScreen(
             Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("Serveur Popote", style = MaterialTheme.typography.titleLarge)
+            Text(tr("Serveur Popote"), style = MaterialTheme.typography.titleLarge)
             Text(
-                "Entrez l'adresse IP ou le nom de domaine de votre serveur.\nPar exemple : http://192.168.1.100",
+                tr("Entrez l'adresse IP ou le nom de domaine de votre serveur.\nPar exemple : http://192.168.1.100"),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -49,7 +52,7 @@ fun SettingsScreen(
                 value = urlInput,
                 onValueChange = { urlInput = it; vm.clearTestResult() },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("URL du serveur") },
+                label = { Text(tr("URL du serveur")) },
                 placeholder = { Text("http://192.168.1.100") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
@@ -63,13 +66,13 @@ fun SettingsScreen(
                     onClick = { vm.testConnection(urlInput) },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Tester")
+                    Text(tr("Tester"))
                 }
                 Button(
                     onClick = { vm.saveUrl(urlInput); onBack() },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Enregistrer")
+                    Text(tr("Enregistrer"))
                 }
             }
 
@@ -89,15 +92,18 @@ fun SettingsScreen(
             }
 
             HorizontalDivider()
-            Text("Compte", style = MaterialTheme.typography.titleLarge)
+            Text(tr("Compte"), style = MaterialTheme.typography.titleLarge)
             Text(
-                if (userName != null) "Connecté en tant que $userName" else "Connecté",
+                if (userName != null) tr("Connecté en tant que {0}", userName) else tr("Connecté"),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedButton(onClick = { vm.logout() }, modifier = Modifier.fillMaxWidth()) {
-                Text("Se déconnecter")
+                Text(tr("Se déconnecter"))
             }
+
+            HorizontalDivider()
+            LanguageSection(langueError, langueSaving, onChange = vm::changerLangue)
 
             HorizontalDivider()
             AppearanceSection()

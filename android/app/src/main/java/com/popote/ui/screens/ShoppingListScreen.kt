@@ -1,5 +1,6 @@
 package com.popote.ui.screens
 
+import com.popote.data.tr
 import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -181,26 +182,26 @@ fun ShoppingListScreen(onBack: () -> Unit, vm: ShoppingListViewModel = viewModel
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Courses", fontWeight = FontWeight.Black) },
+                title = { Text(tr("Courses"), fontWeight = FontWeight.Black) },
                 actions = {
-                    IconButton(onClick = { vm.share { link -> shareText(context, "Notre liste de courses : $link", "Partager la liste") } }) {
-                        Icon(Icons.Default.Share, "Partager avec le foyer")
+                    IconButton(onClick = { vm.share { link -> shareText(context, tr("Notre liste de courses : {0}", link), tr("Partager la liste")) } }) {
+                        Icon(Icons.Default.Share, tr("Partager avec le foyer"))
                     }
                     Box {
-                        IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "Plus") }
+                        IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, tr("Plus")) }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
-                                text = { Text("Retirer les articles cochés") },
+                                text = { Text(tr("Retirer les articles cochés")) },
                                 leadingIcon = { Icon(Icons.Default.DeleteSweep, null) },
                                 onClick = { menuOpen = false; vm.clear(onlyChecked = true) },
                             )
                             DropdownMenuItem(
-                                text = { Text("Vider la liste") },
+                                text = { Text(tr("Vider la liste")) },
                                 onClick = { menuOpen = false; vm.clear(onlyChecked = false) },
                             )
                             if (shareToken != null) {
                                 DropdownMenuItem(
-                                    text = { Text("Désactiver le lien du foyer") },
+                                    text = { Text(tr("Désactiver le lien du foyer")) },
                                     onClick = { menuOpen = false; vm.unshare() },
                                 )
                             }
@@ -213,7 +214,7 @@ fun ShoppingListScreen(onBack: () -> Unit, vm: ShoppingListViewModel = viewModel
             ExtendedFloatingActionButton(
                 onClick = { vm.loadRecipes(); picking = true },
                 icon = { Icon(Icons.Default.Add, null) },
-                text = { Text("Recettes") },
+                text = { Text(tr("Recettes")) },
             )
         },
     ) { padding ->
@@ -225,7 +226,7 @@ fun ShoppingListScreen(onBack: () -> Unit, vm: ShoppingListViewModel = viewModel
                 ) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(error!!, Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { vm.clearError(); vm.refresh() }) { Text("OK") }
+                        TextButton(onClick = { vm.clearError(); vm.refresh() }) { Text(tr("OK")) }
                     }
                 }
             }
@@ -233,7 +234,7 @@ fun ShoppingListScreen(onBack: () -> Unit, vm: ShoppingListViewModel = viewModel
             TextField(
                 value = newItem,
                 onValueChange = { newItem = it },
-                placeholder = { Text("Ajouter : « 2 kg de pommes », lessive…") },
+                placeholder = { Text(tr("Ajouter : « 2 kg de pommes », lessive…")) },
                 shape = CircleShape,
                 colors = TextFieldDefaults.colors(
                     focusedIndicatorColor = Color.Transparent,
@@ -246,7 +247,7 @@ fun ShoppingListScreen(onBack: () -> Unit, vm: ShoppingListViewModel = viewModel
                 keyboardActions = KeyboardActions(onDone = { vm.add(newItem); newItem = "" }),
                 trailingIcon = {
                     IconButton(onClick = { vm.add(newItem); newItem = "" }, enabled = newItem.isNotBlank()) {
-                        Icon(Icons.Default.Add, "Ajouter")
+                        Icon(Icons.Default.Add, tr("Ajouter"))
                     }
                 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -258,8 +259,8 @@ fun ShoppingListScreen(onBack: () -> Unit, vm: ShoppingListViewModel = viewModel
                 list.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("🛒", style = MaterialTheme.typography.displayMedium)
-                        Text("La liste est vide", style = MaterialTheme.typography.titleMedium)
-                        Text("Ajoutez des recettes, ou générez les courses de la semaine depuis le planning.",
+                        Text(tr("La liste est vide"), style = MaterialTheme.typography.titleMedium)
+                        Text(tr("Ajoutez des recettes, ou générez les courses de la semaine depuis le planning."),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 32.dp))
                     }
@@ -267,7 +268,7 @@ fun ShoppingListScreen(onBack: () -> Unit, vm: ShoppingListViewModel = viewModel
                 else -> {
                     val remaining = list.count { !it.checked }
                     val order = aisles.ifEmpty { AISLE_EMOJI.keys.toList() }
-                    val groups = list.groupBy { it.aisle ?: "Autres" }
+                    val groups = list.groupBy { it.aisle ?: tr("Autres") }
                         .toList()
                         .sortedBy { (aisle, _) -> order.indexOf(aisle).let { if (it < 0) order.size else it } }
                     // Une couleur par recette : la pastille d'un article dit d'où il vient.
@@ -278,7 +279,7 @@ fun ShoppingListScreen(onBack: () -> Unit, vm: ShoppingListViewModel = viewModel
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 4.dp)) {
-                                Text("${list.size - remaining} sur ${list.size} dans le panier",
+                                Text(tr("{0} sur {1} dans le panier", list.size - remaining, list.size),
                                     style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 LinearProgressIndicator(
                                     progress = { if (list.isEmpty()) 0f else (list.size - remaining).toFloat() / list.size },
@@ -308,8 +309,8 @@ fun ShoppingListScreen(onBack: () -> Unit, vm: ShoppingListViewModel = viewModel
                                 Surface(shape = RoundedCornerShape(14.dp), color = bg, contentColor = fg,
                                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
                                     Row(Modifier.padding(horizontal = 14.dp).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(aisle, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
-                                        Text(if (left > 0) "$left à prendre" else "tout est pris", style = MaterialTheme.typography.labelLarge)
+                                        Text(tr(aisle), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
+                                        Text(if (left > 0) tr("{0} à prendre", left) else tr("tout est pris"), style = MaterialTheme.typography.labelLarge)
                                     }
                                 }
                             }
@@ -378,7 +379,7 @@ private fun ShoppingRow(item: ShoppingEntry, dots: List<Color>, onToggle: () -> 
             if (qty.isNotBlank()) Text(qty, color = cs.onSurfaceVariant, fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.bodyMedium)
             IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Close, "Retirer ${item.name}", tint = cs.onSurfaceVariant)
+                Icon(Icons.Default.Close, tr("Retirer {0}", item.name), tint = cs.onSurfaceVariant)
             }
         }
     }
@@ -395,8 +396,8 @@ private fun RecipePicker(vm: ShoppingListViewModel, hasItems: Boolean, onClose: 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Choisir des recettes") },
-                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Fermer") } },
+                title = { Text(tr("Choisir des recettes")) },
+                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Default.Close, tr("Fermer")) } },
             )
         },
     ) { padding ->
@@ -412,7 +413,7 @@ private fun RecipePicker(vm: ShoppingListViewModel, hasItems: Boolean, onClose: 
                     ) {
                         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = sel, onCheckedChange = { if (sel) selected.remove(r.id) else selected.add(r.id) })
-                            Text(r.title, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(r.affichee().title, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -420,7 +421,7 @@ private fun RecipePicker(vm: ShoppingListViewModel, hasItems: Boolean, onClose: 
             if (hasItems) {
                 Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = replace, onCheckedChange = { replace = it })
-                    Text("Remplacer la liste actuelle (sinon, ajouter)", style = MaterialTheme.typography.bodySmall)
+                    Text(tr("Remplacer la liste actuelle (sinon, ajouter)"), style = MaterialTheme.typography.bodySmall)
                 }
             }
             Button(
@@ -429,7 +430,7 @@ private fun RecipePicker(vm: ShoppingListViewModel, hasItems: Boolean, onClose: 
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                else Text("Ajouter les ingrédients (${selected.size})")
+                else Text(tr("Ajouter les ingrédients ({0})", selected.size))
             }
         }
     }

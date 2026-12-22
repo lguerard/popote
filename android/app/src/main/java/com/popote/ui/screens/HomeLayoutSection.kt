@@ -1,5 +1,6 @@
 package com.popote.ui.screens
 
+import com.popote.data.tr
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
@@ -23,10 +24,10 @@ fun HomeLayoutSection(modifier: Modifier = Modifier) {
     val shown by shownFlow.collectAsState(initial = HomeBlock.entries.toSet())
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Accueil", style = MaterialTheme.typography.titleLarge)
+        Text(tr("Accueil"), style = MaterialTheme.typography.titleLarge)
         Text(
-            "Ce qui s'affiche au-dessus de tes recettes. Un bloc masqué reste accessible " +
-                "par la barre du bas, ou par ✨ pour l'assistant.",
+            tr("Ce qui s'affiche au-dessus de tes recettes. Un bloc masqué reste accessible ") +
+                tr("par la barre du bas, ou par ✨ pour l'assistant."),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -56,9 +57,9 @@ fun HomeLayoutSection(modifier: Modifier = Modifier) {
 }
 
 private fun HomeBlock.label(): Pair<String, String> = when (this) {
-    HomeBlock.TONIGHT -> "Ce soir" to "Le repas prévu au planning, prêt à cuisiner"
-    HomeBlock.SHOPPING -> "Courses" to "Ce qu'il reste à acheter"
-    HomeBlock.WEEK -> "Dîners de la semaine" to "Les soirs déjà prévus"
-    HomeBlock.FRIDGE -> "Frigo" to "Que faire avec ce qu'il me reste ?"
-    HomeBlock.ASSISTANT -> "Assistant" to "Une idée pour ce soir"
+    HomeBlock.TONIGHT -> tr("Ce soir") to tr("Le repas prévu au planning, prêt à cuisiner")
+    HomeBlock.SHOPPING -> tr("Courses") to tr("Ce qu'il reste à acheter")
+    HomeBlock.WEEK -> tr("Dîners de la semaine") to tr("Les soirs déjà prévus")
+    HomeBlock.FRIDGE -> tr("Frigo") to tr("Que faire avec ce qu'il me reste ?")
+    HomeBlock.ASSISTANT -> tr("Assistant") to tr("Une idée pour ce soir")
 }

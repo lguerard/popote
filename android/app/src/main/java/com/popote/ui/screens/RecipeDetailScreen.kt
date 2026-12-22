@@ -1,5 +1,7 @@
 package com.popote.ui.screens
 
+import com.popote.data.tr
+import com.popote.data.pluriel
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -44,7 +46,9 @@ import com.popote.data.Recipe
 import com.popote.data.RecipeCollection
 import com.popote.ui.components.LocalServerUrl
 import com.popote.ui.components.Stars
-import com.popote.ui.components.formatIsoDate
+import com.popote.data.HorsLigne
+import com.popote.data.formatIsoDate
+import com.popote.ui.components.BandeauHorsLigne
 import com.popote.ui.components.formatSeconds
 import com.popote.ui.components.imageUrl
 import com.popote.ui.components.formatScale
@@ -78,7 +82,10 @@ fun RecipeDetailScreen(
     startServings: Int? = null,
     vm: RecipeDetailViewModel = viewModel(),
 ) {
-    val recipe by vm.recipe.collectAsState()
+    // [original] pour modifier, [recipe] pour afficher (traduite si besoin).
+    val original by vm.recipe.collectAsState()
+    val recipe = remember(original) { original?.affichee() }
+    val aJour by vm.aJour.collectAsState()
     val error by vm.error.collectAsState()
     val nutritionLoading by vm.nutritionLoading.collectAsState()
     val notesDraft by vm.notesDraft.collectAsState()
@@ -152,7 +159,7 @@ fun RecipeDetailScreen(
 
     if (editing && recipe != null) {
         RecipeEditScreen(
-            recipe = recipe!!,
+            recipe = original!!,
             saving = saving,
             error = error,
             onDismissError = vm::clearError,
@@ -164,7 +171,7 @@ fun RecipeDetailScreen(
 
     if (showRename && recipe != null) {
         RenameDialog(
-            current = recipe!!.title,
+            current = original!!.title,
             saving = saving,
             error = error,
             onDismiss = { vm.clearError(); showRename = false },
@@ -175,15 +182,15 @@ fun RecipeDetailScreen(
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Supprimer la recette ?") },
-            text = { Text("Cette action est irréversible.") },
+            title = { Text(tr("Supprimer la recette ?")) },
+            text = { Text(tr("Cette action est irréversible.")) },
             confirmButton = {
                 TextButton(
                     onClick = { vm.delete(recipeId) { onBack() } },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text("Supprimer") }
+                ) { Text(tr("Supprimer")) }
             },
-            dismissButton = { TextButton(onClick = { showDeleteDialog = false }) { Text("Annuler") } },
+            dismissButton = { TextButton(onClick = { showDeleteDialog = false }) { Text(tr("Annuler")) } },
         )
     }
 
@@ -243,14 +250,14 @@ fun RecipeDetailScreen(
                 title = {
                     // Toucher le nom pour le changer.
                     Text(
-                        recipe?.title ?: "Recette",
+                        recipe?.title ?: tr("Recette"),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.clickable(enabled = recipe != null) { showRename = true },
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Retour")) }
                 },
                 actions = {
                     val r = recipe
@@ -258,68 +265,68 @@ fun RecipeDetailScreen(
                         IconButton(onClick = vm::toggleFavorite) {
                             Icon(
                                 if (r.is_favorite) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
-                                "Favori",
+                                tr("Favori"),
                                 tint = if (r.is_favorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        IconButton(onClick = { vm.clearError(); editing = true }, enabled = !r.reextracting) {
-                            Icon(Icons.Default.Edit, "Modifier")
+                        IconButton(onClick = { vm.clearError(); editing = true }, enabled = aJour && !r.reextracting) {
+                            Icon(Icons.Default.Edit, tr("Modifier"))
                         }
                         IconButton(onClick = {
-                            vm.shareLink { link -> shareText(context, "${r.title}\n$link", "Partager la recette") }
-                        }) { Icon(Icons.Default.Share, "Partager") }
+                            vm.shareLink { link -> shareText(context, "${r.title}\n$link", tr("Partager la recette")) }
+                        }) { Icon(Icons.Default.Share, tr("Partager")) }
                         Box {
-                            IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "Plus") }
+                            IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, tr("Plus")) }
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DropdownMenuItem(
-                                    text = { Text("Modifier la recette") },
+                                    text = { Text(tr("Modifier la recette")) },
                                     leadingIcon = { Icon(Icons.Default.Edit, null) },
-                                    enabled = !r.reextracting,
+                                    enabled = aJour && !r.reextracting,
                                     onClick = { menuOpen = false; vm.clearError(); editing = true },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Renommer") },
+                                    text = { Text(tr("Renommer")) },
                                     leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, null) },
                                     onClick = { menuOpen = false; showRename = true },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Ajouter à un carnet") },
+                                    text = { Text(tr("Ajouter à un carnet")) },
                                     leadingIcon = { Icon(Icons.Default.CollectionsBookmark, null) },
                                     onClick = { menuOpen = false; vm.loadCollections(); showCollections = true },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Envoyer à un autre compte") },
+                                    text = { Text(tr("Envoyer à un autre compte")) },
                                     leadingIcon = { Icon(Icons.Default.Group, null) },
                                     onClick = { menuOpen = false; vm.loadAccounts(); showSend = true },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Ajouter à MyFitnessPal") },
+                                    text = { Text(tr("Ajouter à MyFitnessPal")) },
                                     leadingIcon = { Icon(Icons.Default.FitnessCenter, null) },
                                     onClick = { menuOpen = false; showMfp = true },
                                 )
                                 if (r.source_url != null) {
                                     DropdownMenuItem(
-                                        text = { Text("Réextraire depuis la source") },
+                                        text = { Text(tr("Réextraire depuis la source")) },
                                         leadingIcon = { Icon(Icons.Default.Refresh, null) },
                                         enabled = !r.reextracting,
                                         onClick = { menuOpen = false; showReextractDialog = true },
                                     )
                                 }
                                 DropdownMenuItem(
-                                    text = { Text("Générer une image (IA)") },
+                                    text = { Text(tr("Générer une image (IA)")) },
                                     leadingIcon = { Icon(Icons.Default.AutoAwesome, null) },
                                     enabled = !r.thumbnail_generating,
                                     onClick = { menuOpen = false; vm.generateImage() },
                                 )
                                 if (r.share_token != null) {
                                     DropdownMenuItem(
-                                        text = { Text("Désactiver le lien de partage") },
+                                        text = { Text(tr("Désactiver le lien de partage")) },
                                         leadingIcon = { Icon(Icons.Default.LinkOff, null) },
                                         onClick = { menuOpen = false; vm.revokeLink() },
                                     )
                                 }
                                 DropdownMenuItem(
-                                    text = { Text("Supprimer", color = MaterialTheme.colorScheme.error) },
+                                    text = { Text(tr("Supprimer"), color = MaterialTheme.colorScheme.error) },
                                     leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
                                     onClick = { menuOpen = false; showDeleteDialog = true },
                                 )
@@ -334,7 +341,7 @@ fun RecipeDetailScreen(
             recipe == null && error != null -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(error!!, color = MaterialTheme.colorScheme.error)
-                    Button(onClick = { vm.clearError(); vm.load(recipeId) }) { Text("Réessayer") }
+                    Button(onClick = { vm.clearError(); vm.load(recipeId) }) { Text(tr("Réessayer")) }
                 }
             }
             recipe == null -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
@@ -344,6 +351,7 @@ fun RecipeDetailScreen(
                 recipe = recipe!!,
                 scale = scale,
                 onScaleChange = { scale = it },
+                onRetry = if (HorsLigne.actif && !aJour) ({ vm.load(recipeId) }) else null,
                 modifier = Modifier.padding(padding),
                 actionError = error,
                 onDismissError = vm::clearError,
@@ -373,12 +381,12 @@ private fun RenameDialog(current: String, saving: Boolean, error: String?, onDis
     var title by remember { mutableStateOf(current) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Renommer la recette") },
+        title = { Text(tr("Renommer la recette")) },
         text = {
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it.take(500) },
-                label = { Text("Nom") },
+                label = { Text(tr("Nom")) },
                 singleLine = true,
                 isError = title.isBlank() || error != null,
                 supportingText = if (error != null) { { Text(error) } } else null,
@@ -387,10 +395,10 @@ private fun RenameDialog(current: String, saving: Boolean, error: String?, onDis
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(title) }, enabled = title.isNotBlank() && !saving) {
-                Text(if (saving) "Enregistrement…" else "Renommer")
+                Text(if (saving) tr("Enregistrement…") else tr("Renommer"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Annuler")) } },
     )
 }
 
@@ -402,24 +410,24 @@ private fun CookedDialog(onDismiss: () -> Unit, onConfirm: (LocalDate, Int?, Str
     val date = LocalDate.now().minusDays(daysAgo.toLong())
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Je l'ai cuisinée") },
+        title = { Text(tr("Je l'ai cuisinée")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0 to "Aujourd'hui", 1 to "Hier", 2 to "Avant-hier").forEach { (d, label) ->
+                    listOf(0 to tr("Aujourd'hui"), 1 to tr("Hier"), 2 to tr("Avant-hier")).forEach { (d, label) ->
                         FilterChip(selected = daysAgo == d, onClick = { daysAgo = d }, label = { Text(label) })
                     }
                 }
                 Stars(rating, onChange = { rating = it })
                 OutlinedTextField(
                     value = comment, onValueChange = { comment = it },
-                    placeholder = { Text("Un mot ? (trop salé, doubler la sauce…)") },
+                    placeholder = { Text(tr("Un mot ? (trop salé, doubler la sauce…)")) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
-        confirmButton = { Button(onClick = { onConfirm(date, rating, comment) }) { Text("Enregistrer") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+        confirmButton = { Button(onClick = { onConfirm(date, rating, comment) }) { Text(tr("Enregistrer")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Annuler")) } },
     )
 }
 
@@ -428,22 +436,22 @@ private fun ReextractDialog(hasLocalImage: Boolean, onDismiss: () -> Unit, onCon
     var replaceImage by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Réextraire la recette ?") },
+        title = { Text(tr("Réextraire la recette ?")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Titre, ingrédients, étapes et temps seront relus depuis la source. Vos notes, avis et historique sont conservés.")
+                Text(tr("Titre, ingrédients, étapes et temps seront relus depuis la source. Vos notes, avis et historique sont conservés."))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = replaceImage, onCheckedChange = { replaceImage = it })
                     Column {
-                        Text("Remplacer aussi l'image par celle de la source")
-                        if (hasLocalImage) Text("Sinon, votre image est conservée.",
+                        Text(tr("Remplacer aussi l'image par celle de la source"))
+                        if (hasLocalImage) Text(tr("Sinon, votre image est conservée."),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         },
-        confirmButton = { Button(onClick = { onConfirm(replaceImage) }) { Text("Réextraire") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+        confirmButton = { Button(onClick = { onConfirm(replaceImage) }) { Text(tr("Réextraire")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Annuler")) } },
     )
 }
 
@@ -458,10 +466,10 @@ private fun CollectionsSheet(
     var name by remember { mutableStateOf("") }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("📚 Carnets", style = MaterialTheme.typography.titleLarge)
+            Text(tr("📚 Carnets"), style = MaterialTheme.typography.titleLarge)
             when {
                 collections == null -> CircularProgressIndicator(Modifier.padding(16.dp))
-                collections.isEmpty() -> Text("Aucun carnet : créez le premier ci-dessous.",
+                collections.isEmpty() -> Text(tr("Aucun carnet : créez le premier ci-dessous."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> collections.forEach { c ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -474,8 +482,8 @@ private fun CollectionsSheet(
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true,
-                    placeholder = { Text("Nouveau carnet…") }, modifier = Modifier.weight(1f))
-                FilledTonalButton(onClick = { onCreate(name); name = "" }, enabled = name.isNotBlank()) { Text("Créer") }
+                    placeholder = { Text(tr("Nouveau carnet…")) }, modifier = Modifier.weight(1f))
+                FilledTonalButton(onClick = { onCreate(name); name = "" }, enabled = name.isNotBlank()) { Text(tr("Créer")) }
             }
         }
     }
@@ -491,12 +499,12 @@ private fun SendToAccountSheet(
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("👥 Envoyer à un autre compte", style = MaterialTheme.typography.titleLarge)
-            Text("La personne reçoit une copie de la recette, marquée « Partagée par vous ». Vos notes, avis et historique restent privés.",
+            Text(tr("👥 Envoyer à un autre compte"), style = MaterialTheme.typography.titleLarge)
+            Text(tr("La personne reçoit une copie de la recette, marquée « Partagée par vous ». Vos notes, avis et historique restent privés."),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             when {
                 accounts == null -> CircularProgressIndicator(Modifier.padding(16.dp))
-                accounts.isEmpty() -> Text("Aucun autre compte sur ce serveur.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                accounts.isEmpty() -> Text(tr("Aucun autre compte sur ce serveur."), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> accounts.forEach { a ->
                     OutlinedButton(onClick = { onSend(a) }, modifier = Modifier.fillMaxWidth()) { Text("👤 ${a.display_name}") }
                 }
@@ -539,51 +547,51 @@ private fun MyFitnessPalDialog(
         .joinToString("\n")
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Ajouter à MyFitnessPal") },
+        title = { Text(tr("Ajouter à MyFitnessPal")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Popote copie la recette puis ouvre MyFitnessPal : il ne reste qu'à coller (appui long → Coller).",
+                Text(tr("Popote copie la recette puis ouvre MyFitnessPal : il ne reste qu'à coller (appui long → Coller)."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (scale != 1.0) {
-                    Text("Version exportée : quantités ${formatScale(scale)}, comme affiché sur la fiche.",
+                    Text(tr("Version exportée : quantités {0}, comme affiché sur la fiche.", formatScale(scale)),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 }
                 if (recipe.servings != null) {
                     OutlinedTextField(
                         value = portionsText,
                         onValueChange = { portionsText = it.filter(Char::isDigit).take(4) },
-                        label = { Text("Portions") },
-                        supportingText = { Text("À changer si vous coupez la fournée autrement") },
+                        label = { Text(tr("Portions")) },
+                        supportingText = { Text(tr("À changer si vous coupez la fournée autrement")) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
 
-                Text("Recette complète (lien)", fontWeight = FontWeight.SemiBold)
-                Text("Dans MyFitnessPal : ••• Plus → Recettes, repas et aliments → Recettes → Créer une recette → Importer depuis le Web, collez le lien.",
+                Text(tr("Recette complète (lien)"), fontWeight = FontWeight.SemiBold)
+                Text(tr("Dans MyFitnessPal : ••• Plus → Recettes, repas et aliments → Recettes → Créer une recette → Importer depuis le Web, collez le lien."),
                     style = MaterialTheme.typography.bodySmall)
                 if (localServer) {
-                    Text("Votre serveur Popote n'est joignable que depuis votre réseau local : MyFitnessPal ne pourra pas lire ce lien. Utilisez plutôt les ingrédients ci-dessous.",
+                    Text(tr("Votre serveur Popote n'est joignable que depuis votre réseau local : MyFitnessPal ne pourra pas lire ce lien. Utilisez plutôt les ingrédients ci-dessous."),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
                 Button(onClick = { onCopyLinkAndOpen(exportPortions) }, enabled = !localServer, modifier = Modifier.fillMaxWidth()) {
-                    Text("Copier le lien et ouvrir MyFitnessPal")
+                    Text(tr("Copier le lien et ouvrir MyFitnessPal"))
                 }
 
                 HorizontalDivider()
-                Text("Ingrédients seulement", fontWeight = FontWeight.SemiBold)
-                Text("Créer une recette → Saisir manuellement : collez la liste" +
-                    (portions?.let { ", indiquez $it portion" + if (it > 1) "s" else "" } ?: "") +
-                    ", puis vérifiez les aliments proposés.",
+                Text(tr("Ingrédients seulement"), fontWeight = FontWeight.SemiBold)
+                Text(tr("Créer une recette → Saisir manuellement : collez la liste") +
+                    (portions?.let { tr(", indiquez {0} portion", it) + if (it > 1) "s" else "" } ?: "") +
+                    tr(", puis vérifiez les aliments proposés."),
                     style = MaterialTheme.typography.bodySmall)
                 FilledTonalButton(
                     onClick = { copyText(context, lines); openMyFitnessPal(context) },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Copier les ingrédients et ouvrir MyFitnessPal") }
+                ) { Text(tr("Copier les ingrédients et ouvrir MyFitnessPal")) }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Fermer") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Fermer")) } },
     )
 }
 
@@ -608,10 +616,10 @@ private fun AmountDialog(
     onScale: (Double) -> Unit,
 ) {
     val (title, initial, suffix) = when (edit) {
-        AmountEdit.Multiplier -> Triple("Multiplier les quantités par", formatScale(scale).removePrefix("×"), "×")
-        AmountEdit.Servings -> Triple("Nombre de portions", "${((recipe.servings ?: 1) * scale).roundToInt()}", "pers.")
+        AmountEdit.Multiplier -> Triple(tr("Multiplier les quantités par"), formatScale(scale).removePrefix("×"), "×")
+        AmountEdit.Servings -> Triple(tr("Nombre de portions"), "${((recipe.servings ?: 1) * scale).roundToInt()}", tr("pers."))
         is AmountEdit.Ingredient -> Triple(
-            "Quantité de ${edit.ingredient.name}",
+            tr("Quantité de {0}", edit.ingredient.name),
             scaleQty(edit.ingredient.quantity, scale).orEmpty(),
             edit.ingredient.unit.orEmpty(),
         )
@@ -633,14 +641,14 @@ private fun AmountDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
                 Text(
-                    newScale?.let { "Toutes les quantités : ${formatScale(it)}" } ?: "Entrez un nombre (ex. 200, 1,5 ou 1/2).",
+                    newScale?.let { tr("Toutes les quantités : {0}", formatScale(it)) } ?: tr("Entrez un nombre (ex. 200, 1,5 ou 1/2)."),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (newScale != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
-        confirmButton = { Button(onClick = { newScale?.let(onScale) }, enabled = newScale != null) { Text("Appliquer") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+        confirmButton = { Button(onClick = { newScale?.let(onScale) }, enabled = newScale != null) { Text(tr("Appliquer")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Annuler")) } },
     )
 }
 
@@ -663,6 +671,8 @@ private fun RecipeContent(
     onStartCooking: () -> Unit,
     onAskAssistant: () -> Unit = {},
     onIngredientClick: (Ingredient) -> Unit = {},
+    // Non null : la fiche vient du téléphone, le serveur ne répond pas.
+    onRetry: (() -> Unit)? = null,
     history: List<CookLog>,
     onRate: (Int) -> Unit,
     onToggleCookAgain: () -> Unit,
@@ -682,6 +692,10 @@ private fun RecipeContent(
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
 
+        if (onRetry != null) {
+            item { BandeauHorsLigne(onRetry, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+        }
+
         if (actionError != null) {
             item {
                 Card(
@@ -690,7 +704,7 @@ private fun RecipeContent(
                 ) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(actionError, Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = onDismissError) { Text("OK") }
+                        TextButton(onClick = onDismissError) { Text(tr("OK")) }
                     }
                 }
             }
@@ -703,7 +717,7 @@ private fun RecipeContent(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text(recipe.progress_message ?: "Réextraction en cours…", style = MaterialTheme.typography.bodySmall)
+                        Text(recipe.progress_message?.let { tr(it) } ?: tr("Réextraction en cours…"), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -713,7 +727,7 @@ private fun RecipeContent(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text("Génération de l'image… (quelques secondes à quelques minutes)", style = MaterialTheme.typography.bodySmall)
+                        Text(tr("Génération de l'image… (quelques secondes à quelques minutes)"), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -721,7 +735,7 @@ private fun RecipeContent(
             item {
                 Card(Modifier.fillMaxWidth().padding(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                    Text("Image non générée : ${recipe.thumbnail_error}", Modifier.padding(12.dp),
+                    Text(tr("Image non générée : {0}", tr(recipe.thumbnail_error)), Modifier.padding(12.dp),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
                 }
             }
@@ -729,7 +743,7 @@ private fun RecipeContent(
             item {
                 Card(Modifier.fillMaxWidth().padding(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                    Text(recipe.error_msg, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall,
+                    Text(tr(recipe.error_msg), Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer)
                 }
             }
@@ -743,7 +757,7 @@ private fun RecipeContent(
                 ) {
                     Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.onErrorContainer)
-                        Text("Une recette similaire existe déjà dans votre collection.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text(tr("Une recette similaire existe déjà dans votre collection."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
                     }
                 }
             }
@@ -767,7 +781,7 @@ private fun RecipeContent(
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (recipe.shared_by_name != null) {
                     Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.tertiaryContainer) {
-                        Text("👥 Partagée par ${recipe.shared_by_name}",
+                        Text(tr("👥 Partagée par {0}", recipe.shared_by_name),
                             Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onTertiaryContainer)
@@ -778,13 +792,13 @@ private fun RecipeContent(
                     FilterChip(
                         selected = recipe.cook_again == true,
                         onClick = onToggleCookAgain,
-                        label = { Text(if (recipe.cook_again == true) "🔁 À refaire !" else "🔁 À refaire ?") },
+                        label = { Text(if (recipe.cook_again == true) tr("🔁 À refaire !") else tr("🔁 À refaire ?")) },
                     )
                 }
                 Text(
                     if (recipe.cooked_count > 0)
-                        "Cuisinée ${recipe.cooked_count} fois · dernière le ${formatIsoDate(recipe.last_cooked_at)}"
-                    else "Jamais cuisinée",
+                        tr("Cuisinée {0} fois · dernière le {1}", recipe.cooked_count, formatIsoDate(recipe.last_cooked_at))
+                    else tr("Jamais cuisinée"),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -801,13 +815,13 @@ private fun RecipeContent(
                     ) {
                         Icon(Icons.Default.Restaurant, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Mode cuisine")
+                        Text(tr("Mode cuisine"))
                     }
                 }
                 OutlinedButton(onClick = onCooked, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.Check, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Je l'ai cuisinée")
+                    Text(tr("Je l'ai cuisinée"))
                 }
             }
         }
@@ -817,14 +831,14 @@ private fun RecipeContent(
                 onClick = onAskAssistant,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             ) {
-                Text("💬  Demander à l'assistant")
+                Text(tr("💬  Demander à l'assistant"))
             }
         }
 
         if (recipe.source_url != null) {
             item {
                 val sourceIcon = when (recipe.source_type) { "video" -> "🎬"; "web" -> "🌐"; else -> "🔗" }
-                val sourceLabel = when (recipe.source_type) { "video" -> "Vidéo source"; "web" -> "Site source"; else -> "Source" }
+                val sourceLabel = when (recipe.source_type) { "video" -> tr("Vidéo source"); "web" -> tr("Site source"); else -> tr("Source") }
                 OutlinedCard(
                     onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(recipe.source_url))) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -850,9 +864,9 @@ private fun RecipeContent(
 
         item {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (recipe.prep_time != null) MetaChip("🥄 Prép.", "${recipe.prep_time} min")
-                if (recipe.cook_time != null) MetaChip("🔥 Cuisson", "${recipe.cook_time} min")
-                if (scaledServings != null) MetaChip("👥 Portions", "$scaledServings")
+                if (recipe.prep_time != null) MetaChip(tr("🥄 Prép."), "${recipe.prep_time} min")
+                if (recipe.cook_time != null) MetaChip(tr("🔥 Cuisson"), "${recipe.cook_time} min")
+                if (scaledServings != null) MetaChip(tr("👥 Portions"), "$scaledServings")
             }
         }
 
@@ -861,7 +875,7 @@ private fun RecipeContent(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (recipe.category != null) {
                     Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.primaryContainer) {
-                        Text(recipe.category, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        Text(tr(recipe.category), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                     }
                 }
@@ -875,14 +889,14 @@ private fun RecipeContent(
         }
 
         item {
-            SectionTitle("Nutrition")
+            SectionTitle(tr("Nutrition"))
             NutritionSection(recipe.nutrition, nutritionLoading, onAnalyzeNutrition)
         }
 
         if (recipe.ingredients.isNotEmpty()) {
             item {
                 Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 4.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Ingrédients", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(tr("Ingrédients"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 }
             }
             item {
@@ -903,12 +917,12 @@ private fun RecipeContent(
                     if (recipe.servings != null) {
                         AssistChip(
                             onClick = { amountEdit = AmountEdit.Servings },
-                            label = { Text("👥 ${scaledServings} pers.", style = MaterialTheme.typography.labelMedium) },
+                            label = { Text(tr("👥 {0} pers.", scaledServings), style = MaterialTheme.typography.labelMedium) },
                         )
                     }
                 }
                 Text(
-                    "Touchez une quantité pour l'ajuster : les autres suivent.",
+                    tr("Touchez une quantité pour l'ajuster : les autres suivent."),
                     Modifier.padding(horizontal = 16.dp),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -921,7 +935,7 @@ private fun RecipeContent(
                 val adjustable = parseFraction(ing.quantity) != null
                 ListItem(
                     // Toucher l'ingrédient : le remplacer, l'adapter… avec l'assistant.
-                    modifier = Modifier.clickable(onClickLabel = "Demander à l'assistant") { onIngredientClick(ing) },
+                    modifier = Modifier.clickable(onClickLabel = tr("Demander à l'assistant")) { onIngredientClick(ing) },
                     headlineContent = { Text(ing.name) },
                     leadingContent = {
                         Text(
@@ -938,7 +952,7 @@ private fun RecipeContent(
         }
 
         if (recipe.steps.isNotEmpty()) {
-            item { SectionTitle("Préparation") }
+            item { SectionTitle(tr("Préparation")) }
             itemsIndexed(recipe.steps) { idx, step ->
                 sectionStart(recipe.steps, idx) { it.section }?.let {
                     RecipePartTitle(it, Modifier.padding(horizontal = 16.dp))
@@ -960,9 +974,9 @@ private fun RecipeContent(
 
         // Historique
         item {
-            SectionTitle("Historique")
+            SectionTitle(tr("Historique"))
             if (history.isEmpty()) {
-                Text("Pas encore cuisinée.", style = MaterialTheme.typography.bodySmall,
+                Text(tr("Pas encore cuisinée."), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
             }
         }
@@ -973,19 +987,19 @@ private fun RecipeContent(
                 leadingContent = { if (log.rating != null) Stars(log.rating, size = 14.sp) },
                 trailingContent = {
                     IconButton(onClick = { onDeleteLog(log.id) }) {
-                        Icon(Icons.Default.Close, "Supprimer", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(Icons.Default.Close, tr("Supprimer"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
             )
         }
 
         item {
-            SectionTitle("Notes personnelles")
+            SectionTitle(tr("Notes personnelles"))
             OutlinedTextField(
                 value = notesDraft,
                 onValueChange = onNotesDraftChange,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                placeholder = { Text("Vos notes, astuces, modifications…") },
+                placeholder = { Text(tr("Vos notes, astuces, modifications…")) },
                 minLines = 3,
             )
             Spacer(Modifier.height(8.dp))
@@ -995,7 +1009,7 @@ private fun RecipeContent(
                 modifier = Modifier.padding(horizontal = 16.dp),
             ) {
                 if (notesSaving) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                else Text("Sauvegarder les notes")
+                else Text(tr("Sauvegarder les notes"))
             }
         }
     }
@@ -1006,16 +1020,16 @@ private fun NutritionSection(nutrition: Nutrition?, loading: Boolean, onAnalyze:
     if (nutrition != null) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (nutrition.calories != null) NutriChip("🔥", "${nutrition.calories.roundToInt()} kcal")
-            if (nutrition.proteins != null) NutriChip("💪", "${nutrition.proteins.roundToInt()}g prot.")
-            if (nutrition.carbs != null) NutriChip("🌾", "${nutrition.carbs.roundToInt()}g glucides")
-            if (nutrition.fat != null) NutriChip("🧈", "${nutrition.fat.roundToInt()}g lip.")
+            if (nutrition.proteins != null) NutriChip("💪", tr("{0}g prot.", nutrition.proteins.roundToInt()))
+            if (nutrition.carbs != null) NutriChip("🌾", tr("{0}g glucides", nutrition.carbs.roundToInt()))
+            if (nutrition.fat != null) NutriChip("🧈", tr("{0}g lip.", nutrition.fat.roundToInt()))
         }
     } else {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Non analysé", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr("Non analysé"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FilledTonalButton(onClick = onAnalyze, enabled = !loading) {
                 if (loading) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                else Text("Analyser (IA)")
+                else Text(tr("Analyser (IA)"))
             }
         }
     }
@@ -1074,17 +1088,17 @@ private fun IngredientAssistSheet(
                     Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.AutoAwesome, null, Modifier.size(20.dp)) }
                 }
                 Column {
-                    Text("À propos de : $what", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
-                    Text("L'assistant répond avec cette recette en tête", style = MaterialTheme.typography.bodySmall,
+                    Text(tr("À propos de : {0}", what), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                    Text(tr("L'assistant répond avec cette recette en tête"), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            val portions = servings?.let { " pour $it portion${if (it > 1) "s" else ""}" } ?: ""
+            val portions = servings?.let { tr(" pour {0} portion{1}", it, pluriel(it)) } ?: ""
             val asks = listOf(
-                "Remplacer" to "Par quoi remplacer $what dans cette recette$portions ? Donne les proportions.",
-                "Sans cet ingrédient" to "Comment faire cette recette sans ${ingredient.name} ?",
-                "Version plus légère" to "Comment alléger cette recette, en particulier ${ingredient.name} ?",
-                "Où le trouver, comment le choisir" to "Comment bien choisir ${ingredient.name} pour cette recette ?",
+                tr("Remplacer") to tr("Par quoi remplacer {0} dans cette recette{1} ? Donne les proportions.", what, portions),
+                tr("Sans cet ingrédient") to tr("Comment faire cette recette sans {0} ?", ingredient.name),
+                tr("Version plus légère") to tr("Comment alléger cette recette, en particulier {0} ?", ingredient.name),
+                tr("Où le trouver, comment le choisir") to tr("Comment bien choisir {0} pour cette recette ?", ingredient.name),
             )
             asks.forEach { (label, question) ->
                 OutlinedButton(

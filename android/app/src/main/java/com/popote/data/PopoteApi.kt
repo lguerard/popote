@@ -7,6 +7,12 @@ interface PopoteApi {
     @POST("api/auth/login")
     suspend fun login(@Body body: LoginRequest): LoginResponse
 
+    @GET("api/auth/me")
+    suspend fun getMe(): AuthUser
+
+    @PATCH("api/auth/me")
+    suspend fun updateMe(@Body body: Map<String, String>): AuthUser
+
     @GET("api/recipes")
     suspend fun getRecipes(
         @Query("search") search: String? = null,

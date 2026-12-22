@@ -278,7 +278,7 @@ async def _run_image_extraction(
 ):
     from ..database import AsyncSessionLocal
     from ..services.ocr_service import extract_text_from_image
-    from ..services.extractor import recipe_for_dish
+    from ..services.extractor import in_account_language, recipe_for_dish
     from ..services.llm_service import extract_recipe_from_image, extract_recipe_with_llm
 
     async with AsyncSessionLocal() as db:
@@ -333,6 +333,7 @@ async def _run_image_extraction(
             if "error" in data:
                 raise ValueError(data["error"])
             from ..models.recipe import SourceType
+            data = await in_account_language(data, target_lang, report)
             data["source_type"] = SourceType.text
             _apply_extracted_fields(recipe, data)
             recipe.status = ExtractionStatus.done

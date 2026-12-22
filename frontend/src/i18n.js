@@ -232,6 +232,9 @@ const fr = {
     soup: 'soupe',
   },
   accueil: {
+    customize: 'Personnaliser',
+    customizeHint: "Ce qui s'affiche au-dessus de tes recettes, sur cet appareil.",
+    bloc: { soir: 'Ce soir', semaine: 'Dîners de la semaine', courses: 'Courses', frigo: 'Frigo', assistant: "Idée de l'assistant" },
     cat: {
       favorites: 'Favoris',
       breakfast: 'Petit-déj',
@@ -908,6 +911,9 @@ const en = {
     soup: 'soup',
   },
   accueil: {
+    customize: 'Customize',
+    customizeHint: 'What shows above your recipes, on this device.',
+    bloc: { soir: 'Tonight', semaine: "This week's dinners", courses: 'Shopping list', frigo: 'Fridge', assistant: 'Assistant idea' },
     cat: {
       favorites: 'Favorites',
       breakfast: 'Breakfast',
@@ -1384,4 +1390,12 @@ const CLES_CATEGORIES = {
 export function libelleCategorie(lang, categorie) {
   const cle = CLES_CATEGORIES[categorie]
   return cle ? translate(lang, `categorie.${cle}`) : categorie
+}
+
+/** Toutes les clés d'une langue (« nav.recipes »…), pour les tests. */
+export function cles(lang) {
+  const parcourir = (noeud, prefixe) => Object.entries(noeud).flatMap(([cle, valeur]) => (
+    typeof valeur === 'object' ? parcourir(valeur, `${prefixe}${cle}.`) : [`${prefixe}${cle}`]
+  ))
+  return parcourir(DICTIONNAIRES[lang], '').sort()
 }

@@ -1,5 +1,7 @@
 package com.popote.ui.screens
 
+import com.popote.data.formatIsoDate
+import com.popote.data.tr
 import android.app.Application
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,7 +37,7 @@ class AchievementsViewModel(app: Application) : AndroidViewModel(app) {
     fun load() {
         viewModelScope.launch {
             try { _achievements.value = repo.getAchievements(); _error.value = null }
-            catch (e: Exception) { _error.value = e.message ?: "Erreur de connexion" }
+            catch (e: Exception) { _error.value = e.message ?: tr("Erreur de connexion") }
         }
     }
 }
@@ -60,8 +62,8 @@ fun AchievementsScreen(onBack: () -> Unit, vm: AchievementsViewModel = viewModel
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("🏆 Succès") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") } },
+                title = { Text(tr("🏆 Succès")) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Retour")) } },
             )
         }
     ) { padding ->
@@ -69,7 +71,7 @@ fun AchievementsScreen(onBack: () -> Unit, vm: AchievementsViewModel = viewModel
             Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(error!!, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
-                    Button(onClick = vm::load) { Text("Réessayer") }
+                    Button(onClick = vm::load) { Text(tr("Réessayer")) }
                 }
             }
             return@Scaffold
@@ -80,7 +82,7 @@ fun AchievementsScreen(onBack: () -> Unit, vm: AchievementsViewModel = viewModel
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Progression globale", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(tr("Progression globale"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text("$unlocked/$total", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         }
                         LinearProgressIndicator(
@@ -95,7 +97,7 @@ fun AchievementsScreen(onBack: () -> Unit, vm: AchievementsViewModel = viewModel
             CATEGORY_LABELS.forEach { (cat, label) ->
                 val catItems = grouped[cat] ?: return@forEach
                 item(key = "header_$cat") {
-                    Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+                    Text(tr(label), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 items(catItems, key = { it.id }) { ach ->
@@ -120,14 +122,14 @@ private fun AchievementCard(a: Achievement) {
                 color = if (unlocked) Color.Unspecified else Color.Gray)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(a.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
+                    Text(tr(a.name), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
                         color = if (unlocked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                     if (unlocked && a.unlocked_at != null) {
-                        Text(a.unlocked_at.take(10), style = MaterialTheme.typography.labelSmall,
+                        Text(formatIsoDate(a.unlocked_at), style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary)
                     }
                 }
-                Text(a.description, style = MaterialTheme.typography.bodySmall,
+                Text(tr(a.description), style = MaterialTheme.typography.bodySmall,
                     color = if (unlocked) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                 if (a.goal > 1) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

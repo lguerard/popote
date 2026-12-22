@@ -1,5 +1,7 @@
 package com.popote.ui.screens
 
+import com.popote.data.tr
+import com.popote.data.pluriel
 import android.content.Context
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -126,20 +128,20 @@ fun CookingModeOverlay(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FilledIconButton(onClick = onExit, modifier = Modifier.size(48.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = hero.raised, contentColor = hero.content)) {
-                    Icon(Icons.Default.Close, "Quitter le mode cuisine")
+                    Icon(Icons.Default.Close, tr("Quitter le mode cuisine"))
                 }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(recipe.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        (servings?.let { "$it portion${if (it > 1) "s" else ""} · " } ?: "") + "écran toujours allumé",
+                        (servings?.let { tr("{0} portion{1} · ", it, pluriel(it)) } ?: "") + tr("écran toujours allumé"),
                         style = MaterialTheme.typography.labelMedium, color = hero.muted,
                     )
                 }
                 if (ingredients.isNotEmpty()) {
                     FilledIconButton(onClick = { showAllIngredients = true }, modifier = Modifier.size(48.dp),
                         colors = IconButtonDefaults.filledIconButtonColors(containerColor = hero.raised, contentColor = hero.content)) {
-                        Icon(Icons.Default.ShoppingBasket, "Tous les ingrédients")
+                        Icon(Icons.Default.ShoppingBasket, tr("Tous les ingrédients"))
                     }
                 } else Spacer(Modifier.size(48.dp))
             }
@@ -167,7 +169,7 @@ fun CookingModeOverlay(
                     )
                 }
                 Text(
-                    if (stepIdx < 0) "Mise en place" else "Étape ${stepIdx + 1} sur ${steps.size}",
+                    if (stepIdx < 0) tr("Mise en place") else tr("Étape {0} sur {1}", stepIdx + 1, steps.size),
                     style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 1.sp, color = hero.accent,
                 )
@@ -196,11 +198,11 @@ fun CookingModeOverlay(
                     ) {
                         Row(Modifier.padding(start = 14.dp, end = 4.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                if (t.done) "${t.label} : prêt !" else "${t.label} ${formatSeconds(left)}${if (t.endsAt == null) " ⏸" else ""}",
+                                if (t.done) tr("{0} : prêt !", t.label) else "${t.label} ${formatSeconds(left)}${if (t.endsAt == null) " ⏸" else ""}",
                                 fontWeight = FontWeight.Bold,
                             )
                             IconButton(onClick = { timers.removeAt(i) }, modifier = Modifier.size(40.dp)) {
-                                Icon(Icons.Default.Close, "Retirer le minuteur", Modifier.size(16.dp))
+                                Icon(Icons.Default.Close, tr("Retirer le minuteur"), Modifier.size(16.dp))
                             }
                         }
                     }
@@ -210,7 +212,7 @@ fun CookingModeOverlay(
             if (stepIdx < 0) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                     Text(
-                        (servings?.let { "Pour $it portion${if (it > 1) "s" else ""} · " } ?: "") + "coche au fur et à mesure",
+                        (servings?.let { tr("Pour {0} portion{1} · ", it, pluriel(it)) } ?: "") + tr("coche au fur et à mesure"),
                         style = MaterialTheme.typography.bodyLarge, color = hero.muted,
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
@@ -254,20 +256,20 @@ fun CookingModeOverlay(
                                 Icon(Icons.Default.Timer, null, Modifier.size(36.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(formatSeconds(stepSeconds), fontSize = 28.sp, fontWeight = FontWeight.Black)
-                                    Text("pour cette étape", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text(tr("pour cette étape"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                 }
                                 Button(
-                                    onClick = { startTimer("Étape ${stepIdx + 1}", stepSeconds) },
+                                    onClick = { startTimer(tr("Étape {0}", stepIdx + 1), stepSeconds) },
                                     colors = ButtonDefaults.buttonColors(containerColor = cs.onTertiaryContainer, contentColor = cs.tertiaryContainer),
                                     modifier = Modifier.height(48.dp),
-                                ) { Text("Lancer", fontWeight = FontWeight.ExtraBold) }
+                                ) { Text(tr("Lancer"), fontWeight = FontWeight.ExtraBold) }
                             }
                         }
                     }
                 }
             } else {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text("Cette recette n'a pas d'étapes.", color = hero.muted)
+                    Text(tr("Cette recette n'a pas d'étapes."), color = hero.muted)
                 }
             }
 
@@ -278,7 +280,7 @@ fun CookingModeOverlay(
                     border = BorderStroke(1.5.dp, hero.outline),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = hero.content),
                     modifier = Modifier.width(88.dp).height(112.dp),
-                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Étape précédente", Modifier.size(28.dp)) }
+                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Étape précédente"), Modifier.size(28.dp)) }
                 val last = page >= pageCount - 1
                 Button(
                     onClick = { if (last) finished = true else page++ },
@@ -289,9 +291,9 @@ fun CookingModeOverlay(
                     if (last) Icon(Icons.Default.Check, null, Modifier.size(28.dp).padding(end = 6.dp))
                     Text(
                         when {
-                            last -> "Terminé !"
-                            stepIdx < 0 -> "C'est parti"
-                            else -> "Étape suivante"
+                            last -> tr("Terminé !")
+                            stepIdx < 0 -> tr("C'est parti")
+                            else -> tr("Étape suivante")
                         },
                         fontSize = 26.sp, fontWeight = FontWeight.Black,
                     )
@@ -305,7 +307,7 @@ fun CookingModeOverlay(
             Column(
                 Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState()),
             ) {
-                Text("🧺 Ingrédients" + (servings?.let { " · $it portion${if (it > 1) "s" else ""}" } ?: ""),
+                Text(tr("🧺 Ingrédients") + (servings?.let { tr(" · {0} portion{1}", it, pluriel(it)) } ?: ""),
                     style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
                 ingredients.forEachIndexed { i, ing ->
                     sectionStart(ingredients, i) { it.section }?.let { RecipePartTitle(it) }
@@ -318,18 +320,18 @@ fun CookingModeOverlay(
     if (finished) {
         AlertDialog(
             onDismissRequest = { finished = false },
-            title = { Text("Bon appétit ! 🍽️") },
+            title = { Text(tr("Bon appétit ! 🍽️")) },
             text = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    Text("Comment c'était ?")
+                    Text(tr("Comment c'était ?"))
                     Spacer(Modifier.height(8.dp))
                     Stars(finalRating, onChange = { finalRating = it }, size = 34.sp)
                 }
             },
             confirmButton = {
-                Button(onClick = { finished = false; onCooked(finalRating) }) { Text("Marquer comme cuisinée") }
+                Button(onClick = { finished = false; onCooked(finalRating) }) { Text(tr("Marquer comme cuisinée")) }
             },
-            dismissButton = { TextButton(onClick = { finished = false; onExit() }) { Text("Sortir sans noter") } },
+            dismissButton = { TextButton(onClick = { finished = false; onExit() }) { Text(tr("Sortir sans noter")) } },
         )
     }
 }

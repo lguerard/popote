@@ -1,5 +1,6 @@
 package com.popote.ui.components
 
+import com.popote.data.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -27,6 +28,7 @@ import com.popote.ui.screens.sourceLabel
  */
 @Composable
 fun RecipeCard(recipe: Recipe, onClick: () -> Unit) {
+    val titre = recipe.affichee().title
     val cs = MaterialTheme.colorScheme
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick).padding(bottom = 6.dp),
@@ -53,13 +55,13 @@ fun RecipeCard(recipe: Recipe, onClick: () -> Unit) {
             }
             // Recette reçue d'un autre compte
             if (recipe.shared_by_name != null) {
-                Pill("De ${recipe.shared_by_name}", cs.inverseSurface, cs.inverseOnSurface,
+                Pill(tr("De {0}", recipe.shared_by_name), cs.inverseSurface, cs.inverseOnSurface,
                     Modifier.align(Alignment.TopStart).padding(8.dp))
             }
             if (recipe.is_favorite) {
                 Surface(shape = CircleShape, color = cs.surface, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(32.dp)) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Favorite, "Favori", Modifier.size(17.dp), tint = cs.primary)
+                        Icon(Icons.Default.Favorite, tr("Favori"), Modifier.size(17.dp), tint = cs.primary)
                     }
                 }
             }
@@ -69,7 +71,7 @@ fun RecipeCard(recipe: Recipe, onClick: () -> Unit) {
         }
         Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
-                recipe.title,
+                titre,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 2,
@@ -78,7 +80,7 @@ fun RecipeCard(recipe: Recipe, onClick: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 val meta = listOfNotNull(
                     recipe.totalTime.takeIf { it > 0 }?.let { "$it min" },
-                    recipe.category?.replaceFirstChar { it.uppercase() },
+                    recipe.category?.let { tr(it) }?.replaceFirstChar { it.uppercase() },
                 ).joinToString(" · ")
                 if (recipe.totalTime > 0) Icon(Icons.Outlined.Schedule, null, Modifier.size(14.dp), tint = cs.onSurfaceVariant)
                 Text(meta, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1,

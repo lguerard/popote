@@ -1,5 +1,6 @@
 package com.popote.ui.viewmodels
 
+import com.popote.data.tr
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -28,7 +29,7 @@ class LoginViewModel(app: Application) : AndroidViewModel(app) {
                 repo.saveServerUrl(serverUrl.trim())
                 repo.login(email, password)
             } catch (e: Exception) {
-                _error.value = e.message ?: "Connexion impossible"
+                _error.value = e.message ?: tr("Connexion impossible")
             } finally {
                 _loading.value = false
             }

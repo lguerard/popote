@@ -1,5 +1,6 @@
 package com.popote.ui.assistant
 
+import com.popote.data.tr
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -71,7 +72,7 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
         val history = _entries.value
             .filter { it.text.isNotBlank() && !it.pending }
             .map { ChatMessage(it.role, it.text) } + ChatMessage("user", text)
-        val reply = ChatEntry(nextId + 1, "assistant", pending = true, status = "Je réfléchis…")
+        val reply = ChatEntry(nextId + 1, "assistant", pending = true, status = tr("Je réfléchis…"))
         _entries.update { it + ChatEntry(nextId, "user", text) + reply }
         nextId += 2
         _busy.value = true

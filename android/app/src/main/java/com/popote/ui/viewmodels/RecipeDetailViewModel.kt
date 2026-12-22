@@ -1,5 +1,8 @@
 package com.popote.ui.viewmodels
 
+import com.popote.data.HorsLigne
+import com.popote.data.tr
+import retrofit2.HttpException
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -23,6 +26,12 @@ class RecipeDetailViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _recipe = MutableStateFlow<Recipe?>(null)
     val recipe: StateFlow<Recipe?> = _recipe.asStateFlow()
+    /**
+     * Fiche reçue du serveur, pas la copie du téléphone : modifier une copie
+     * ancienne effacerait les changements faits ailleurs depuis.
+     */
+    private val _aJour = MutableStateFlow(false)
+    val aJour: StateFlow<Boolean> = _aJour.asStateFlow()
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
     private val _nutritionLoading = MutableStateFlow(false)
@@ -48,19 +57,36 @@ class RecipeDetailViewModel(app: Application) : AndroidViewModel(app) {
 
     fun load(id: String) {
         viewModelScope.launch {
+            // La copie du téléphone d'abord : lisible sans attendre le serveur.
+            if (_recipe.value == null) repo.recetteGardee(id)?.let { afficher(it) }
             try {
                 val r = repo.getRecipe(id)
-                setRecipe(r)
-                _notesDraft.value = r.notes ?: ""
+                _aJour.value = !HorsLigne.actif
+                afficher(r)
+                if (r.enTraitement()) pollReextraction(r.id)
                 loadHistory(id)
-            } catch (e: Exception) { _error.value = "Impossible de charger la recette : ${repo.describe(e)}" }
+            } catch (e: Exception) {
+                // Supprimée entre-temps, sur le site par exemple.
+                if (e is HttpException && e.code() == 404) _recipe.value = null
+                _error.value = tr("Impossible de charger la recette : {0}", repo.describe(e))
+            }
         }
+    }
+
+    /** Affiche [r] sans perdre des notes en cours de saisie. */
+    private fun afficher(r: Recipe) {
+        val notesIntactes = _notesDraft.value == null || _notesDraft.value == (_recipe.value?.notes ?: "")
+        if (notesIntactes) _notesDraft.value = r.notes ?: ""
+        _recipe.value = r
     }
 
     private fun setRecipe(r: Recipe) {
         _recipe.value = r
-        if (r.reextracting || r.thumbnail_generating) pollReextraction(r.id)
+        _aJour.value = true
+        if (r.enTraitement()) pollReextraction(r.id)
     }
+
+    private fun Recipe.enTraitement() = reextracting || thumbnail_generating || translation_pending
 
     private fun loadHistory(id: String) {
         viewModelScope.launch {
@@ -68,18 +94,15 @@ class RecipeDetailViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Suit une réextraction ou une génération d'image jusqu'à la fin (tâches de fond du serveur). */
+    /** Suit une réextraction, une image ou une traduction jusqu'à la fin (tâches de fond du serveur). */
     private fun pollReextraction(id: String) {
         if (polling?.isActive == true) return
         polling = viewModelScope.launch {
             while (true) {
                 delay(2000)
                 val r = try { repo.getRecipe(id) } catch (_: Exception) { continue }
-                _recipe.value = r
-                if (!r.reextracting && !r.thumbnail_generating) {
-                    _notesDraft.value = r.notes ?: _notesDraft.value
-                    break
-                }
+                afficher(r)
+                if (!r.enTraitement()) break
             }
         }
     }
@@ -90,31 +113,31 @@ class RecipeDetailViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun delete(id: String, onDone: () -> Unit) = act("Suppression impossible") {
+    fun delete(id: String, onDone: () -> Unit) = act(tr("Suppression impossible")) {
         repo.deleteRecipe(id); onDone()
     }
 
     fun toggleFavorite() {
         val id = _recipe.value?.id ?: return
-        act("Favori non enregistré") { setRecipe(repo.toggleFavorite(id)) }
+        act(tr("Favori non enregistré")) { setRecipe(repo.toggleFavorite(id)) }
     }
 
     fun setRating(n: Int) {
         val id = _recipe.value?.id ?: return
         _recipe.value = _recipe.value?.copy(rating = n)
-        act("Note non enregistrée") { setRecipe(repo.setRating(id, n)) }
+        act(tr("Note non enregistrée")) { setRecipe(repo.setRating(id, n)) }
     }
 
     fun toggleCookAgain() {
         val r = _recipe.value ?: return
         val next = r.cook_again != true
         _recipe.value = r.copy(cook_again = next)
-        act("Modification non enregistrée") { setRecipe(repo.setCookAgain(r.id, next)) }
+        act(tr("Modification non enregistrée")) { setRecipe(repo.setCookAgain(r.id, next)) }
     }
 
     fun markCooked(date: LocalDate, rating: Int?, comment: String?) {
         val id = _recipe.value?.id ?: return
-        act("Impossible d'enregistrer") {
+        act(tr("Impossible d'enregistrer")) {
             setRecipe(repo.markCooked(id, date.toString(), rating, comment))
             loadHistory(id)
         }
@@ -122,7 +145,7 @@ class RecipeDetailViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteCookLog(logId: String) {
         val id = _recipe.value?.id ?: return
-        act("Suppression impossible") {
+        act(tr("Suppression impossible")) {
             setRecipe(repo.deleteCookLog(id, logId))
             loadHistory(id)
         }
@@ -135,25 +158,25 @@ class RecipeDetailViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val n = repo.analyzeNutrition(id)
                 _recipe.value = _recipe.value?.copy(nutrition = n)
-            } catch (e: Exception) { _error.value = "Analyse nutritionnelle échouée : ${repo.describe(e)}" }
+            } catch (e: Exception) { _error.value = tr("Analyse nutritionnelle échouée : {0}", repo.describe(e)) }
             finally { _nutritionLoading.value = false }
         }
     }
 
     fun reextract(replaceImage: Boolean) {
         val id = _recipe.value?.id ?: return
-        act("Réextraction impossible") { setRecipe(repo.reextract(id, replaceImage)) }
+        act(tr("Réextraction impossible")) { setRecipe(repo.reextract(id, replaceImage)) }
     }
 
     fun generateImage() {
         val id = _recipe.value?.id ?: return
-        act("Génération impossible") { setRecipe(repo.generateImage(id)) }
+        act(tr("Génération impossible")) { setRecipe(repo.generateImage(id)) }
     }
 
     /** Crée (si besoin) le lien public puis le transmet à la feuille de partage. */
     fun shareLink(onLink: (String) -> Unit) {
         val id = _recipe.value?.id ?: return
-        act("Partage impossible") {
+        act(tr("Partage impossible")) {
             val r = repo.shareRecipe(id)
             setRecipe(r)
             r.share_token?.let { onLink(repo.publicLink("/partage/r/$it")) }
@@ -171,7 +194,7 @@ class RecipeDetailViewModel(app: Application) : AndroidViewModel(app) {
             if (scale != 1.0) "scale=" + "%.4f".format(Locale.ROOT, scale).trimEnd('0').trimEnd('.') else null,
             portions?.takeIf { it > 0 }?.let { "portions=$it" },
         ).joinToString("&")
-        act("Lien impossible") {
+        act(tr("Lien impossible")) {
             val r = _recipe.value?.takeIf { it.share_token != null } ?: repo.shareRecipe(id).also { setRecipe(it) }
             r.share_token?.let {
                 onLink(repo.publicLink("/api/public/recipes/$it/page" + if (params.isEmpty()) "" else "?$params"))
@@ -181,34 +204,34 @@ class RecipeDetailViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadAccounts() {
         _sendResult.value = null
-        act("Comptes indisponibles") { _accounts.value = repo.getShareableUsers() }
+        act(tr("Comptes indisponibles")) { _accounts.value = repo.getShareableUsers() }
     }
 
     /** Envoie une copie de la recette au compte choisi. */
     fun sendTo(account: Account) {
         val id = _recipe.value?.id ?: return
-        act("Envoi impossible") {
+        act(tr("Envoi impossible")) {
             val result = repo.sendRecipes(SendRecipesRequest(user_id = account.id, recipe_ids = listOf(id)))
-            _sendResult.value = if (result.copied > 0) "✓ Recette envoyée à ${account.display_name}."
-                else "✓ ${account.display_name} a déjà cette recette."
+            _sendResult.value = if (result.copied > 0) tr("✓ Recette envoyée à {0}.", account.display_name)
+                else tr("✓ {0} a déjà cette recette.", account.display_name)
         }
     }
 
     fun revokeLink() {
         val id = _recipe.value?.id ?: return
-        act("Révocation impossible") { setRecipe(repo.unshareRecipe(id)) }
+        act(tr("Révocation impossible")) { setRecipe(repo.unshareRecipe(id)) }
     }
 
     fun loadCollections() {
         val id = _recipe.value?.id ?: return
-        act("Carnets indisponibles") { _collections.value = repo.getCollections(id) }
+        act(tr("Carnets indisponibles")) { _collections.value = repo.getCollections(id) }
     }
 
     fun toggleCollection(c: RecipeCollection) {
         val id = _recipe.value?.id ?: return
         val inside = c.contains_recipe == true
         _collections.value = _collections.value?.map { if (it.id == c.id) it.copy(contains_recipe = !inside) else it }
-        act("Carnet non modifié") {
+        act(tr("Carnet non modifié")) {
             if (inside) repo.removeFromCollection(c.id, id) else repo.addToCollection(c.id, id)
         }
     }
@@ -216,7 +239,7 @@ class RecipeDetailViewModel(app: Application) : AndroidViewModel(app) {
     fun createCollection(name: String) {
         val id = _recipe.value?.id ?: return
         if (name.isBlank()) return
-        act("Création impossible") {
+        act(tr("Création impossible")) {
             val c = repo.createCollection(name, "📒")
             repo.addToCollection(c.id, id)
             _collections.value = repo.getCollections(id)
@@ -231,7 +254,7 @@ class RecipeDetailViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 setRecipe(repo.updateRecipe(id, fields))
                 onDone()
-            } catch (e: Exception) { _error.value = "Modifications non enregistrées : ${repo.describe(e)}" }
+            } catch (e: Exception) { _error.value = tr("Modifications non enregistrées : {0}", repo.describe(e)) }
             finally { _saving.value = false }
         }
     }
@@ -254,7 +277,7 @@ class RecipeDetailViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 repo.updateNotes(id, notes)
                 _recipe.value = _recipe.value?.copy(notes = notes)
-            } catch (e: Exception) { _error.value = "Notes non enregistrées : ${repo.describe(e)}" }
+            } catch (e: Exception) { _error.value = tr("Notes non enregistrées : {0}", repo.describe(e)) }
             finally { _notesSaving.value = false }
         }
     }

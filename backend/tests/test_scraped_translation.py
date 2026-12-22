@@ -215,11 +215,11 @@ def test_translation_reports_progress(monkeypatch):
     async def progress(message):
         messages.append(message)
 
-    asyncio.run(extractor._in_account_language(dict(ENGLISH_RECIPE), "fr", progress))
+    asyncio.run(extractor.in_account_language(dict(ENGLISH_RECIPE), "fr", progress))
     assert messages == ["Traduction de la recette par l'IA…"]
     messages.clear()
     french = recipe_parsing.jsonld_to_recipe(FRENCH_NODE)
-    assert asyncio.run(extractor._in_account_language(french, "fr", progress)) is french
+    assert asyncio.run(extractor.in_account_language(french, "fr", progress)) is french
     assert messages == []
 
 

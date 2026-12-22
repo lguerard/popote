@@ -3,7 +3,9 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { getRecipes } from '../api'
 import CarteRecette from '../components/CarteRecette'
+import PersonnaliserAccueil from '../components/PersonnaliserAccueil'
 import Tableau from '../components/Tableau'
+import { basculerBloc, enregistrerBlocs, lireBlocs } from '../accueilBlocs'
 import { useAuth } from '../auth'
 import { contenuAffiche } from '../contenuRecette'
 
@@ -60,6 +62,12 @@ export default function Accueil() {
   const [history, setHistory] = useState(null)
   const [sort, setSort] = useState('recent')
   const timerRef = useRef(null)
+  const [blocs, setBlocs] = useState(lireBlocs)
+  const basculer = (bloc) => {
+    const suivant = basculerBloc(blocs, bloc)
+    enregistrerBlocs(suivant)
+    setBlocs(suivant)
+  }
   // Le tag vit dans l'URL (/?tag=végétarien), pas dans un useState : c'est
   // par là qu'arrivent les clics sur un tag d'une fiche, et le bouton
   // Retour du navigateur le retire ou le remet comme on s'y attend.
@@ -109,14 +117,17 @@ export default function Accueil() {
 
   return (
     <div>
-      <div className="mb-6">
-        <p className="text-sm font-semibold text-gray-500 first-letter:uppercase">
-          {new Date().toLocaleDateString(t('common.locale'), { weekday: 'long', day: 'numeric', month: 'long' })}
-        </p>
-        <h1 className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight text-gray-900">{t('accueil.headline')}</h1>
+      <div className="mb-6 flex items-end justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-gray-500 first-letter:uppercase">
+            {new Date().toLocaleDateString(t('common.locale'), { weekday: 'long', day: 'numeric', month: 'long' })}
+          </p>
+          <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-gray-900">{t('accueil.headline')}</h1>
+        </div>
+        <PersonnaliserAccueil affiches={blocs} onBasculer={basculer} />
       </div>
 
-      <Tableau />
+      <Tableau affiches={blocs} />
 
       <div className="mb-4 flex items-end justify-between gap-3 flex-wrap">
         <div>

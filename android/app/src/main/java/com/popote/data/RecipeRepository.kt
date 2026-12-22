@@ -6,6 +6,7 @@ import com.google.gson.GsonBuilder
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.delay
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.map
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okio.source
@@ -36,6 +38,11 @@ class RecipeRepository(private val context: Context) {
     val serverUrl = apiClient.serverUrl
     val isLoggedIn = apiClient.token.map { it != null }
     val userName = context.dataStore.data.map { it[USER_NAME_KEY] }
+    /** Langue du compte ; null tant qu'aucun compte ne s'est connecté. */
+    val langue: Flow<String?> = context.dataStore.data.map { it[LANGUE_KEY] }.distinctUntilChanged()
+
+    // Hors des sauvegardes Google (noBackupFilesDir) : ce n'est qu'une copie.
+    private val dossierHorsLigne = java.io.File(context.noBackupFilesDir, "recettes")
 
     private suspend fun api(): PopoteApi {
         val url = apiClient.serverUrl.first()
@@ -50,9 +57,12 @@ class RecipeRepository(private val context: Context) {
             context.dataStore.edit {
                 it[TOKEN_KEY] = response.access_token
                 it[USER_NAME_KEY] = response.user.display_name
+                response.user.language?.let { langue -> it[LANGUE_KEY] = langue }
             }
+            // Copies d'une session précédente, peut-être d'un autre compte.
+            withContext(Dispatchers.IO) { dossierHorsLigne.deleteRecursively() }
         } catch (e: HttpException) {
-            throw Exception(errorDetail(e) ?: "Connexion impossible (erreur ${e.code()})")
+            throw Exception(errorDetail(e) ?: tr("Connexion impossible (erreur {0})", e.code()))
         }
     }
 
@@ -61,13 +71,61 @@ class RecipeRepository(private val context: Context) {
             it.remove(TOKEN_KEY)
             it.remove(USER_NAME_KEY)
         }
+        withContext(Dispatchers.IO) { dossierHorsLigne.deleteRecursively() }
+    }
+
+    /** Relit la langue du compte : elle a pu être changée sur le site. */
+    suspend fun relireLangue() {
+        try {
+            val langue = api().getMe().language ?: return
+            context.dataStore.edit { it[LANGUE_KEY] = langue }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Serveur injoignable : on garde la dernière connue.
+        }
+    }
+
+    /** Change la langue du compte, puis celle de l'appli une fois le serveur d'accord. */
+    suspend fun changerLangue(code: String) {
+        val langue = api().updateMe(mapOf("language" to code)).language ?: code
+        context.dataStore.edit { it[LANGUE_KEY] = langue }
+    }
+
+    private suspend fun copies(): RecettesHorsLigne? {
+        val jeton = apiClient.token.first() ?: return null
+        return RecettesHorsLigne(java.io.File(dossierHorsLigne, cleHorsLigne(apiClient.serverUrl.first(), jeton)))
+    }
+
+    /** Demande au serveur ; s'il est injoignable, la copie du téléphone quand il y en a une. */
+    private suspend fun <T : Any> ouCopie(demande: suspend (RecettesHorsLigne?) -> T, copie: (RecettesHorsLigne) -> T?): T {
+        val copies = copies()
+        return try {
+            demande(copies).also { HorsLigne.actif = false }
+        } catch (e: Exception) {
+            if (!serveurInjoignable(e) || copies == null) throw e
+            val gardee = withContext(Dispatchers.IO) { copie(copies) } ?: throw e
+            HorsLigne.actif = true
+            gardee
+        }
+    }
+
+    /** Copies du téléphone, à montrer tout de suite en attendant la réponse du serveur. */
+    suspend fun recettesGardees(): List<Recipe>? {
+        val copies = copies() ?: return null
+        return withContext(Dispatchers.IO) { copies.liste()?.let { FiltreRecettes().appliquer(it) } }
+    }
+
+    suspend fun recetteGardee(id: String): Recipe? {
+        val copies = copies() ?: return null
+        return withContext(Dispatchers.IO) { copies.recette(id) }
     }
 
     /** Message « detail » renvoyé par l'API FastAPI, s'il y en a un. */
     private fun errorDetail(e: HttpException): String? = try {
         val body = e.response()?.errorBody()?.string() ?: ""
         val detail = JsonParser.parseString(body).asJsonObject.get("detail")
-        if (detail != null && detail.isJsonPrimitive) detail.asString else null
+        if (detail != null && detail.isJsonPrimitive) tr(detail.asString) else null
     } catch (_: Exception) {
         null
     }
@@ -86,15 +144,36 @@ class RecipeRepository(private val context: Context) {
         cookAgain: Boolean = false,
         shared: Boolean = false,
         sort: String? = null,
-    ): List<Recipe> = api().getRecipes(
-        search = search, category = category, sourceType = sourceType, maxTime = maxTime,
-        favoritesOnly = favoritesOnly.takeIf { it }, neverCooked = neverCooked.takeIf { it },
-        cookAgain = cookAgain.takeIf { it }, shared = shared.takeIf { it }, sort = sort,
+    ): List<Recipe> {
+        val filtre = FiltreRecettes(search, category, sourceType, maxTime, favoritesOnly, neverCooked, cookAgain, shared, sort)
+        return ouCopie(
+            demande = { copies ->
+                val recettes = api().getRecipes(
+                    search = search, category = category, sourceType = sourceType, maxTime = maxTime,
+                    favoritesOnly = favoritesOnly.takeIf { it }, neverCooked = neverCooked.takeIf { it },
+                    cookAgain = cookAgain.takeIf { it }, shared = shared.takeIf { it }, sort = sort,
+                )
+                if (filtre.toutes) withContext(Dispatchers.IO) { copies?.garderListe(recettes) }
+                recettes
+            },
+            copie = { copies -> copies.liste()?.let { filtre.appliquer(it) } },
+        )
+    }
+
+    suspend fun getRecipe(id: String): Recipe = ouCopie(
+        demande = { copies ->
+            val recette = api().getRecipe(id)
+            withContext(Dispatchers.IO) { copies?.garder(recette) }
+            recette
+        },
+        copie = { copies -> copies.recette(id) },
     )
 
-    suspend fun getRecipe(id: String): Recipe = api().getRecipe(id)
-
-    suspend fun deleteRecipe(id: String) = api().deleteRecipe(id)
+    suspend fun deleteRecipe(id: String) {
+        api().deleteRecipe(id)
+        val copies = copies()
+        withContext(Dispatchers.IO) { copies?.oublier(id) }
+    }
 
     suspend fun extract(input: String): ExtractionResponse = api().extract(ExtractionRequest(input))
 
@@ -104,7 +183,7 @@ class RecipeRepository(private val context: Context) {
         withContext(Dispatchers.IO) {
             body.use { response ->
                 context.contentResolver.openOutputStream(uri)?.use { out -> response.byteStream().copyTo(out) }
-                    ?: throw java.io.IOException("Impossible d'écrire le fichier choisi")
+                    ?: throw java.io.IOException(tr("Impossible d'écrire le fichier choisi"))
             }
         }
     }
@@ -120,7 +199,7 @@ class RecipeRepository(private val context: Context) {
             override fun contentLength() = size ?: -1L
             override fun writeTo(sink: okio.BufferedSink) {
                 resolver.openInputStream(uri)?.use { input -> sink.writeAll(input.source()) }
-                    ?: throw java.io.IOException("Impossible de lire le fichier choisi")
+                    ?: throw java.io.IOException(tr("Impossible de lire le fichier choisi"))
             }
         }
         val part = okhttp3.MultipartBody.Part.createFormData("file", "sauvegarde.zip", body)
@@ -139,17 +218,17 @@ class RecipeRepository(private val context: Context) {
         if (!response.isSuccessful) {
             val detail = try {
                 JsonParser.parseString(response.errorBody()?.string() ?: "").asJsonObject.get("detail")
-                    ?.takeIf { it.isJsonPrimitive }?.asString
+                    ?.takeIf { it.isJsonPrimitive }?.asString?.let { tr(it) }
             } catch (_: Exception) { null }
             throw AssistantException(detail ?: when (response.code()) {
-                401 -> "Session expirée : reconnecte-toi."
-                409 -> "Une réponse est déjà en cours : attends-la ou arrête-la."
-                413 -> "Message trop long : raccourcis ta question."
-                502, 503, 504 -> "Le serveur Popote redémarre ou est arrêté. Réessaie dans un instant."
-                else -> "Erreur du serveur (${response.code()})"
+                401 -> tr("Session expirée : reconnecte-toi.")
+                409 -> tr("Une réponse est déjà en cours : attends-la ou arrête-la.")
+                413 -> tr("Message trop long : raccourcis ta question.")
+                502, 503, 504 -> tr("Le serveur Popote redémarre ou est arrêté. Réessaie dans un instant.")
+                else -> tr("Erreur du serveur ({0})", response.code())
             })
         }
-        val body = response.body() ?: throw AssistantException("Réponse vide du serveur.")
+        val body = response.body() ?: throw AssistantException(tr("Réponse vide du serveur."))
         body.use {
             val source = it.source()
             while (true) {
@@ -192,7 +271,7 @@ class RecipeRepository(private val context: Context) {
             onStatus(task.status, task.progress_message)
             when (task.status) {
                 "done" -> return task
-                "failed" -> throw ExtractionFailedException(task.error_msg ?: "Extraction échouée")
+                "failed" -> throw ExtractionFailedException(task.error_msg?.let { tr(it) } ?: tr("Extraction échouée"))
                 else -> delay(2000)
             }
         }
@@ -261,17 +340,17 @@ class RecipeRepository(private val context: Context) {
     /** Message lisible d'une erreur réseau/API, pour l'afficher tel quel. */
     fun describe(e: Exception): String = when (e) {
         is ConnectionLostException ->
-            "La connexion au serveur a été perdue, mais l'extraction continue sur le serveur : " +
-                "la recette apparaîtra dans votre liste une fois prête."
+            tr("La connexion au serveur a été perdue, mais l'extraction continue sur le serveur : ") +
+                tr("la recette apparaîtra dans votre liste une fois prête.")
         is HttpException -> when (e.code()) {
-            502, 503, 504 -> "Le serveur Popote redémarre ou est arrêté (erreur ${e.code()}). Réessayez dans un instant."
-            else -> errorDetail(e) ?: "Erreur du serveur (${e.code()})"
+            502, 503, 504 -> tr("Le serveur Popote redémarre ou est arrêté (erreur {0}). Réessayez dans un instant.", e.code())
+            else -> errorDetail(e) ?: tr("Erreur du serveur ({0})", e.code())
         }
-        is java.net.SocketTimeoutException -> "Le serveur Popote met trop de temps à répondre. Réessayez dans un instant."
+        is java.net.SocketTimeoutException -> tr("Le serveur Popote met trop de temps à répondre. Réessayez dans un instant.")
         is java.io.IOException ->
-            "Serveur Popote injoignable${lastServerUrl?.let { " ($it)" } ?: ""} : vérifiez votre connexion " +
-                "(une adresse 192.168… ne marche qu'à la maison) et que le serveur tourne."
-        else -> e.message ?: "Erreur inconnue"
+            tr("Serveur Popote injoignable{0} : vérifiez votre connexion ", lastServerUrl?.let { " ($it)" } ?: "") +
+                tr("(une adresse 192.168… ne marche qu'à la maison) et que le serveur tourne.")
+        else -> e.message ?: tr("Erreur inconnue")
     }
     suspend fun analyzeNutrition(id: String): Nutrition = api().analyzeNutrition(id)
     suspend fun getShoppingList(ids: List<String>): List<ShoppingItem> = api().getShoppingList(ShoppingListRequest(ids))

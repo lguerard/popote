@@ -1,5 +1,6 @@
 package com.popote.ui.screens
 
+import com.popote.data.tr
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,8 +45,8 @@ fun LoginScreen(
             Text("🍳", style = MaterialTheme.typography.displayLarge)
             Text("Popote", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
             Text(
-                if (pendingShare) "Connecte-toi pour importer la recette partagée."
-                else "Connecte-toi avec ton compte Popote.",
+                if (pendingShare) tr("Connecte-toi pour importer la recette partagée.")
+                else tr("Connecte-toi avec ton compte Popote."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -54,7 +55,7 @@ fun LoginScreen(
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it },
-                label = { Text("Adresse e-mail") },
+                label = { Text(tr("Adresse e-mail")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
@@ -62,7 +63,7 @@ fun LoginScreen(
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it },
-                label = { Text("Mot de passe") },
+                label = { Text(tr("Mot de passe")) },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth(),
@@ -73,14 +74,14 @@ fun LoginScreen(
                 OutlinedTextField(
                     value = server,
                     onValueChange = { server = it },
-                    label = { Text("Adresse du serveur") },
+                    label = { Text(tr("Adresse du serveur")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
             } else {
                 TextButton(onClick = { showServer = true }) {
-                    Text("Serveur : $server", style = MaterialTheme.typography.bodySmall)
+                    Text(tr("Serveur : {0}", server), style = MaterialTheme.typography.bodySmall)
                 }
             }
 
@@ -96,10 +97,10 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) {
                 if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                else Text("Se connecter")
+                else Text(tr("Se connecter"))
             }
             Text(
-                "Pas encore de compte ? Crée-le depuis le site, puis reviens ici.",
+                tr("Pas encore de compte ? Crée-le depuis le site, puis reviens ici."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

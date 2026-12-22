@@ -1,5 +1,7 @@
 package com.popote.ui.screens
 
+import com.popote.data.tr
+import com.popote.data.pluriel
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -59,8 +61,8 @@ fun AddRecipeScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Ajouter une recette") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") } },
+                title = { Text(tr("Ajouter une recette")) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Retour")) } },
             )
         }
     ) { padding ->
@@ -71,11 +73,11 @@ fun AddRecipeScreen(
             when (val s = state) {
                 is AddState.Idle, is AddState.Error -> {
                     Text(
-                        "Collez une URL ou du texte",
+                        tr("Collez une URL ou du texte"),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        "Fonctionne avec YouTube, TikTok, Instagram, Marmiton, 750g, et n'importe quel site de recettes ou texte libre.",
+                        tr("Fonctionne avec YouTube, TikTok, Instagram, Marmiton, 750g, et n'importe quel site de recettes ou texte libre."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -84,8 +86,8 @@ fun AddRecipeScreen(
                         value = input,
                         onValueChange = { input = it },
                         modifier = Modifier.fillMaxWidth().height(200.dp),
-                        placeholder = { Text("https://www.youtube.com/watch?v=…\nou texte brut de recette…") },
-                        label = { Text("URL ou texte") },
+                        placeholder = { Text(tr("https://www.youtube.com/watch?v=…\nou texte brut de recette…")) },
+                        label = { Text(tr("URL ou texte")) },
                         maxLines = 10,
                     )
 
@@ -107,7 +109,7 @@ fun AddRecipeScreen(
                             onClick = { vm.submitBatch(input) },
                             modifier = Modifier.fillMaxWidth().height(52.dp),
                         ) {
-                            Text("📚  Importer les ${links.size} liens", style = MaterialTheme.typography.titleMedium)
+                            Text(tr("📚  Importer les {0} liens", links.size), style = MaterialTheme.typography.titleMedium)
                         }
                     } else {
                         Button(
@@ -115,11 +117,11 @@ fun AddRecipeScreen(
                             modifier = Modifier.fillMaxWidth().height(52.dp),
                             enabled = input.isNotBlank(),
                         ) {
-                            Text("Extraire la recette", style = MaterialTheme.typography.titleMedium)
+                            Text(tr("Extraire la recette"), style = MaterialTheme.typography.titleMedium)
                         }
                     }
                     Text(
-                        "Astuce : collez plusieurs liens (un par ligne) pour les importer tous d'un coup.",
+                        tr("Astuce : collez plusieurs liens (un par ligne) pour les importer tous d'un coup."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -128,18 +130,18 @@ fun AddRecipeScreen(
                         onClick = { pickPhoto.launch("image/*") },
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                     ) {
-                        Text("📷  Depuis une photo (livre, fiche manuscrite…)")
+                        Text(tr("📷  Depuis une photo (livre, fiche manuscrite…)"))
                     }
 
                     // Sources hint
                     ElevatedCard {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Sources supportées", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(tr("Sources supportées"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             listOf(
                                 "🎬 YouTube, TikTok, Instagram, Vimeo",
                                 "🌐 Marmiton, 750g, AllRecipes…",
                                 "📱 Facebook, Twitter/X, Twitch",
-                                "📝 Texte libre (toute langue)",
+                                tr("📝 Texte libre (toute langue)"),
                             ).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                         }
                     }
@@ -154,11 +156,11 @@ fun AddRecipeScreen(
                                 strokeWidth = 5.dp,
                             )
                             Text(
-                                if (s is AddState.Polling) s.statusLabel else "Envoi en cours…",
+                                if (s is AddState.Polling) s.statusLabel else tr("Envoi en cours…"),
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
-                                "L'extraction peut prendre quelques minutes\npour les longues vidéos.",
+                                tr("L'extraction peut prendre quelques minutes\npour les longues vidéos."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -187,8 +189,8 @@ private fun BatchProgress(batch: AddState.Batch, onOpen: (String) -> Unit, onDon
     val added = batch.rows.count { it.status == "done" }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            if (batch.isFinished) "Terminé : $added recette${if (added > 1) "s" else ""} ajoutée${if (added > 1) "s" else ""} sur $total"
-            else "Import en cours : ${batch.finished} / $total",
+            if (batch.isFinished) tr("Terminé : {0} recette{1} ajoutée{2} sur {3}", added, pluriel(added), pluriel(added), total)
+            else tr("Import en cours : {0} / {1}", batch.finished, total),
             style = MaterialTheme.typography.titleMedium,
         )
         if (total > 0) {
@@ -199,7 +201,7 @@ private fun BatchProgress(batch: AddState.Batch, onOpen: (String) -> Unit, onDon
         }
         if (!batch.isFinished) {
             Text(
-                "Les liens sont extraits l'un après l'autre. Vous pouvez quitter cet écran : l'import continue sur le serveur.",
+                tr("Les liens sont extraits l'un après l'autre. Vous pouvez quitter cet écran : l'import continue sur le serveur."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -207,21 +209,21 @@ private fun BatchProgress(batch: AddState.Batch, onOpen: (String) -> Unit, onDon
         batch.rows.forEach { row -> BatchRowItem(row, onOpen) }
         if (batch.alreadySaved > 0) {
             Text(
-                "${batch.alreadySaved} lien${if (batch.alreadySaved > 1) "s" else ""} déjà dans Popote, non réimporté${if (batch.alreadySaved > 1) "s" else ""}.",
+                tr("{0} lien{1} déjà dans Popote, non réimporté{2}.", batch.alreadySaved, pluriel(batch.alreadySaved), pluriel(batch.alreadySaved)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (batch.ignored > 0) {
             Text(
-                "${batch.ignored} lien${if (batch.ignored > 1) "s" else ""} au-delà de 50 non envoyé${if (batch.ignored > 1) "s" else ""} : relancez-les ensuite.",
+                tr("{0} lien{1} au-delà de 50 non envoyé{2} : relancez-les ensuite.", batch.ignored, pluriel(batch.ignored), pluriel(batch.ignored)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
         }
         if (batch.isFinished) {
-            Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Voir mes recettes") }
-            OutlinedButton(onClick = onAgain, modifier = Modifier.fillMaxWidth()) { Text("Importer d'autres liens") }
+            Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text(tr("Voir mes recettes")) }
+            OutlinedButton(onClick = onAgain, modifier = Modifier.fillMaxWidth()) { Text(tr("Importer d'autres liens")) }
         }
     }
 }
@@ -229,10 +231,10 @@ private fun BatchProgress(batch: AddState.Batch, onOpen: (String) -> Unit, onDon
 @Composable
 private fun BatchRowItem(row: BatchRow, onOpen: (String) -> Unit) {
     val (icon, label) = when (row.status) {
-        "done" -> "✅" to (row.title ?: "Ajoutée")
-        "failed" -> "⚠️" to "Échec"
-        "processing" -> "🔄" to (row.message ?: "Extraction…")
-        else -> "⏳" to "En attente"
+        "done" -> "✅" to (row.title ?: tr("Ajoutée"))
+        "failed" -> "⚠️" to tr("Échec")
+        "processing" -> "🔄" to (row.message?.let { tr(it) } ?: tr("Extraction…"))
+        else -> "⏳" to tr("En attente")
     }
     Card(
         onClick = { if (row.status == "done") onOpen(row.recipeId) },

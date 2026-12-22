@@ -1,5 +1,6 @@
 package com.popote.ui.viewmodels
 
+import com.popote.data.tr
 import android.app.Application
 import android.net.Uri
 import com.popote.data.ExtractionFailedException
@@ -73,7 +74,7 @@ class AddRecipeViewModel(app: Application) : AndroidViewModel(app) {
                     recipes[row.recipeId]?.let { r ->
                         row.copy(
                             status = r.status,
-                            title = r.title.takeIf { r.status == "done" },
+                            title = r.affichee().title.takeIf { r.status == "done" },
                             message = if (r.status == "failed") r.error_msg else r.progress_message,
                         )
                     } ?: row
@@ -89,7 +90,7 @@ class AddRecipeViewModel(app: Application) : AndroidViewModel(app) {
         // Lien qui n'a rien donné : on peut toujours coller la légende ou le texte.
         val isLink = text.contains("://") || Regex("""^\S+\.[a-z]{2,}/\S*$""", RegexOption.IGNORE_CASE).matches(text)
         startExtraction(
-            failureHint = if (isLink) "Astuce : copiez la légende du post (ou le texte de la recette) et collez-la ici." else null,
+            failureHint = if (isLink) tr("Astuce : copiez la légende du post (ou le texte de la recette) et collez-la ici.") else null,
         ) { repo.extract(text) }
     }
 
@@ -99,7 +100,7 @@ class AddRecipeViewModel(app: Application) : AndroidViewModel(app) {
         val mime = resolver.getType(uri) ?: "image/jpeg"
         val bytes = withContext(Dispatchers.IO) {
             resolver.openInputStream(uri)?.use { it.readBytes() }
-        } ?: throw Exception("Impossible de lire la photo")
+        } ?: throw Exception(tr("Impossible de lire la photo"))
         repo.extractImage(bytes, mime)
     }
 
@@ -108,12 +109,12 @@ class AddRecipeViewModel(app: Application) : AndroidViewModel(app) {
             _state.value = AddState.Submitting
             try {
                 val response = start()
-                _state.value = AddState.Polling(response.recipe_id, "En attente…")
+                _state.value = AddState.Polling(response.recipe_id, tr("En attente…"))
                 val recipe = repo.pollTask(response.recipe_id) { status, progress ->
                     val label = when (status) {
-                        "reconnecting" -> "Connexion perdue, nouvelle tentative…"
-                        "pending" -> "En attente…"
-                        "processing" -> progress ?: "Extraction en cours…"
+                        "reconnecting" -> tr("Connexion perdue, nouvelle tentative…")
+                        "pending" -> tr("En attente…")
+                        "processing" -> progress?.let { tr(it) } ?: tr("Extraction en cours…")
                         else -> status
                     }
                     _state.value = AddState.Polling(response.recipe_id, label)
