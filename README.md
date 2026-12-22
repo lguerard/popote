@@ -252,6 +252,7 @@ voir [`DEPLOIEMENT.md`](DEPLOIEMENT.md).
 | `WHISPER_DEVICE` | `cuda` | `cuda` ou `cpu` |
 | `SECRET_KEY` | `changeme` | Clé secrète FastAPI |
 | `PORT` | `80` | Port HTTP exposé |
+| `POPOTE_VERSION` | `latest` | Version des images Docker, par exemple `v0.33.0` pour en figer une |
 
 Pour noter un autre modèle Ollama sur tes propres recettes avant d'en
 changer : `python -m app.scripts.model_eval --model <modèle>` dans le
@@ -269,6 +270,8 @@ Chaque push sur `main` déclenche automatiquement :
 3. APK Android signé buildé (`versionCode` et `versionName` injectés)
 4. Tag git annoté créé (`v0.x.y`)
 5. GitHub Release créée avec l'APK en pièce jointe
+6. Images Docker publiées sur `ghcr.io/lguerard/popote-backend`,
+   `popote-frontend` et `popote-imagegen`, sous `latest` et le numéro de version
 
 Secrets requis dans **Settings → Secrets → Actions** :
 
