@@ -9,11 +9,13 @@ import com.popote.data.tr
 import kotlinx.coroutines.launch
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import com.popote.data.ThemeSettings
+import com.popote.data.TouchesVolume
 import com.popote.data.themeSettings
 import com.popote.ui.theme.isDark
 import androidx.compose.foundation.layout.Box
@@ -63,6 +65,17 @@ class MainActivity : ComponentActivity() {
         if (intent.type?.startsWith("text/") != true) return null
         return (intent.getStringExtra(Intent.EXTRA_TEXT) ?: intent.getStringExtra(Intent.EXTRA_SUBJECT))
             ?.takeIf { it.isNotBlank() }
+    }
+
+    // Touches de volume : étape suivante ou précédente en mode cuisine (option).
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val action = TouchesVolume.action
+        if (action == null || (event.keyCode != KeyEvent.KEYCODE_VOLUME_UP && event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            return super.dispatchKeyEvent(event)
+        }
+        // Une étape par appui, même si la touche reste enfoncée.
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) action(event.keyCode == KeyEvent.KEYCODE_VOLUME_UP)
+        return true
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -38,6 +38,8 @@ brut, ou photo — accompagnée d'une application Android native.
 - Appli Android en français ou en anglais, selon la langue du compte (Paramètres → Langue)
 - Appli Android : les minuteurs sonnent écran éteint ou appli fermée, avec le
   décompte, la pause et l'arrêt dans la notification
+- Appli Android : en mode cuisine, lecture des étapes à voix haute, minuteurs
+  libres et changement d'étape avec les touches de volume
 - Appli Android hors ligne : la dernière liste reçue et les fiches ouvertes restent
   lisibles quand le serveur ne répond pas (lecture seule)
 - Appli Android : la cuisine du site en décor (accueil et mode cuisine), les

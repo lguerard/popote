@@ -13,9 +13,11 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
 
     <!-- Android 11+ : sans cette déclaration, l'appli ne « voit » pas
-         MyFitnessPal et ne peut pas l'ouvrir (export de recette). -->
+         MyFitnessPal et ne peut pas l'ouvrir (export de recette), ni la
+         synthèse vocale du téléphone. -->
     <queries>
         <package android:name="com.myfitnesspal.android" />
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
 
     <application
