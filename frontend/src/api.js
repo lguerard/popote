@@ -64,6 +64,7 @@ export const getMealNutrition = (params) => api.get('/meal-plans/nutrition', { p
 export const suggestMeals = (data) => api.post('/meal-plans/suggest', data).then(r => r.data)
 export const createMealPlan = (data) => api.post('/meal-plans', data).then(r => r.data)
 export const deleteMealPlan = (id) => api.delete(`/meal-plans/${id}`)
+export const getYear = (year) => api.get('/stats/year', { params: { year } }).then(r => r.data)
 export const getAchievements = () => api.get('/achievements').then(r => r.data)
 export const trackCookingMode = () => api.post('/achievements/cooking-mode').catch(() => {})
 

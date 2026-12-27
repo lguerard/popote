@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -127,6 +128,7 @@ fun HomeScreen(
     onRecipeClick: (String) -> Unit,
     onAddClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    onYearClick: () -> Unit = {},
     onAchievementsClick: () -> Unit = {},
     onAssistantClick: () -> Unit = {},
     onCook: (id: String, servings: Int) -> Unit = { id, _ -> onRecipeClick(id) },
@@ -208,6 +210,8 @@ fun HomeScreen(
                                 DropdownMenuItem(text = { Text(tr("Personnaliser l'accueil")) },
                                     leadingIcon = { Icon(Icons.Default.Tune, null) },
                                     onClick = { moreMenu = false; customizing = true })
+                                DropdownMenuItem(text = { Text(tr("Mon année en cuisine")) }, leadingIcon = { Icon(Icons.Default.CalendarMonth, null) },
+                                    onClick = { moreMenu = false; onYearClick() })
                                 DropdownMenuItem(text = { Text(tr("Succès")) }, leadingIcon = { Icon(Icons.Default.EmojiEvents, null) },
                                     onClick = { moreMenu = false; onAchievementsClick() })
                                 DropdownMenuItem(text = { Text(tr("Paramètres")) }, leadingIcon = { Icon(Icons.Default.Settings, null) },

@@ -45,6 +45,8 @@ The app and the recipes it produces are in French.
 - Meal planner: calories and macros per day and on average, and “Fill the free
   days” (maximum time on weekdays, never-cooked recipes, shared ingredients),
   suggested before anything is added
+- **My year in the kitchen**: calendar of cooked days, most cooked dishes,
+  categories, and recipes added long ago but never tried
 - Shopping list: put the aisles in your store's order, including for the
   household link
 - The backdrop follows the recipe: flames and steam, the glow of the oven, or
