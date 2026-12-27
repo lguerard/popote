@@ -74,7 +74,7 @@ describe('ingrédients et étapes', () => {
   it('choisit le dessin, en français et en anglais', () => {
     const attendus = {
       'lait de coco': 'conserve', 'lait demi-écrémé': 'lait', 'pommes de terre': 'patate', pomme: 'tomate', 'œufs': 'oeuf',
-      eggplant: 'bocal', 'red onion': 'oignon', 'bell pepper': 'tomate', 'black pepper': 'epice', 'huile d’olive': 'huile', riz: 'sac', câpres: 'bocal',
+      eggplant: 'bocal', 'red onion': 'oignon', 'bell pepper': 'poivron', 'black pepper': 'epice', 'huile d’olive': 'huile', riz: 'sac', câpres: 'bocal',
     }
     for (const [nom, attendu] of Object.entries(attendus)) expect(dessin(nom), nom).toBe(attendu)
   })

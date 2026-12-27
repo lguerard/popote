@@ -81,6 +81,9 @@
   .cuisine-item { transition: transform .9s cubic-bezier(.5, -.3, .8, .6), opacity .2s .75s; }
   .cuisine-item.dedans, .cuisine-item.attend { opacity: 0; }
   .cuisine-item.attend { transition: none; }
+  .cuisine-devant { will-change: transform; }
+  .cuisine-teinte { opacity: .15; }
+  .cuisine-sauce { transition: opacity .8s .5s; }
   .cuisine-vapeur { transition: opacity 1.4s; }
   .cuisine-vapeur circle { animation: vapeur 6s linear infinite; opacity: 0; }
   @keyframes vapeur { 0% { transform: translateY(0); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-170px); opacity: 0; } }
