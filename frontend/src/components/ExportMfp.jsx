@@ -18,7 +18,7 @@ function Copier({ texte, label }) {
     } catch { /* presse-papiers indisponible : le texte reste sélectionnable */ }
   }
   return (
-    <button onClick={copier} className="px-3 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 flex-shrink-0">
+    <button onClick={copier} className="px-3 py-2 bg-orange-600 text-cta-ink rounded-lg hover:bg-orange-700 flex-shrink-0">
       {copie ? t('mfp.copied') : label}
     </button>
   )

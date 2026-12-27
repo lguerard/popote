@@ -276,7 +276,7 @@ export default function ModifierRecette() {
       <button
         type="submit"
         disabled={updateMutation.isPending}
-        className="w-full py-3 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-semibold rounded-xl transition-colors"
+        className="w-full py-3 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-cta-ink font-semibold rounded-xl transition-colors"
       >
         {updateMutation.isPending ? t('detail.saving') : t('modifier.saveChanges')}
       </button>

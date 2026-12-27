@@ -170,11 +170,11 @@ export default function DetailRecette() {
           </div>
         </div>
         <div className="flex gap-2 flex-wrap">
-          <Link to={`/recettes/${id}/cuisine`} className="px-3 py-2 text-sm bg-orange-600 text-white hover:bg-orange-700 rounded-lg transition-colors">
+          <Link to={`/recettes/${id}/cuisine`} className="inline-flex items-center min-h-11 px-3 py-2 text-sm bg-orange-600 text-cta-ink hover:bg-orange-700 rounded-lg transition-colors">
             {t('detail.cook')}
           </Link>
           <BoutonAssistant recipe={vue} />
-          <Link to={`/recettes/${id}/modifier`} className="px-3 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">{t('common.edit')}</Link>
+          <Link to={`/recettes/${id}/modifier`} className="inline-flex items-center min-h-11 px-3 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">{t('common.edit')}</Link>
           <button onClick={() => setPanneau(p => p === 'carnets' ? null : 'carnets')} title={t('detail.addToCollection')}
             className={`px-3 py-2 text-sm rounded-lg transition-colors ${panneau === 'carnets' ? 'bg-orange-100 text-orange-700' : 'bg-gray-100 hover:bg-gray-200'}`}>📚</button>
           <button onClick={() => setPanneau(p => p === 'partage' ? null : 'partage')} title={t('lienPartage.shareByLink')}
@@ -271,7 +271,7 @@ export default function DetailRecette() {
           </label>
           <div className="flex gap-2">
             <button onClick={() => reextractMut.mutate(reextraction.remplacerImage)} disabled={reextractMut.isPending}
-              className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:opacity-50">
+              className="px-4 py-2 bg-orange-600 text-cta-ink rounded-lg hover:bg-orange-700 disabled:opacity-50">
               {reextractMut.isPending ? t('detail.launching') : t('detail.reextract')}
             </button>
             <button onClick={() => setReextraction(null)} className="px-4 py-2 bg-gray-100 rounded-lg hover:bg-gray-200">{t('common.cancel')}</button>
@@ -350,7 +350,7 @@ export default function DetailRecette() {
             <div className="flex items-center gap-1.5 flex-wrap">
               {SCALE_PRESETS.map(({ label, value }) => (
                 <button key={value} onClick={() => { setScale(value); setCustomScale('') }}
-                  className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${scale === value && !customScale ? 'bg-orange-600 text-white' : 'bg-white border border-gray-200 text-gray-600 hover:border-orange-300'}`}>
+                  className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${scale === value && !customScale ? 'bg-orange-600 text-cta-ink' : 'bg-white border border-gray-200 text-gray-600 hover:border-orange-300'}`}>
                   {label}
                 </button>
               ))}
@@ -415,7 +415,7 @@ export default function DetailRecette() {
                 <Fragment key={i}>
                 {section && <SectionTitle className="pt-2">{section}</SectionTitle>}
                 <li className="flex gap-4">
-                  <span className="flex-shrink-0 w-8 h-8 bg-orange-600 text-white rounded-full flex items-center justify-center font-bold text-sm">
+                  <span className="flex-shrink-0 w-8 h-8 bg-orange-600 text-cta-ink rounded-full flex items-center justify-center font-bold text-sm">
                     {step.order || i + 1}
                   </span>
                   <div className="flex-1">
@@ -443,7 +443,7 @@ export default function DetailRecette() {
           className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-orange-400"
         />
         <button onClick={saveNotes} disabled={savingNotes || currentNotes === (recipe.notes ?? '')}
-          className="mt-2 px-4 py-1.5 text-sm bg-orange-600 text-white rounded-lg disabled:opacity-40 hover:bg-orange-700 transition-colors">
+          className="mt-2 px-4 py-1.5 text-sm bg-orange-600 text-cta-ink rounded-lg disabled:opacity-40 hover:bg-orange-700 transition-colors">
           {savingNotes ? t('detail.saving') : t('common.save')}
         </button>
       </section>

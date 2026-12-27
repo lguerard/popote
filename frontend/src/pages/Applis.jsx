@@ -18,7 +18,7 @@ function Copier({ texte }) {
     } catch { /* presse-papiers indisponible : le texte reste sélectionnable */ }
   }
   return (
-    <button onClick={copier} className="px-3 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 text-sm flex-shrink-0">
+    <button onClick={copier} className="px-3 py-2 bg-orange-600 text-cta-ink rounded-lg hover:bg-orange-700 text-sm flex-shrink-0">
       {copie ? t('applis.copied') : t('applis.copy')}
     </button>
   )
@@ -134,7 +134,7 @@ export default function Applis() {
 
             <div className="flex flex-wrap gap-2">
               <button onClick={creer} disabled={envoi}
-                className="px-4 py-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white rounded-lg text-sm font-medium">
+                className="px-4 py-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-cta-ink rounded-lg text-sm font-medium">
                 {jeton ? t('applis.replace') : t('applis.create')}
               </button>
               {jeton && (

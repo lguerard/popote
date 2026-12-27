@@ -25,7 +25,7 @@ export default function PersonnaliserAccueil({ affiches, onBasculer }) {
     <div ref={zone} className="relative flex-shrink-0">
       <button
         onClick={() => setOuvert(o => !o)} aria-expanded={ouvert} title={t('accueil.customize')}
-        className="h-11 inline-flex items-center gap-2 rounded-full border border-orange-200 bg-white px-4 text-sm font-bold text-gray-700 hover:border-orange-400"
+        className="glass h-12 min-w-12 inline-flex items-center justify-center gap-2 rounded-full px-3 sm:px-4 text-sm font-semibold"
       >
         <span aria-hidden="true">⚙️</span>
         <span className="hidden sm:inline">{t('accueil.customize')}</span>

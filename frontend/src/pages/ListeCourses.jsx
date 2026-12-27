@@ -175,7 +175,7 @@ export default function ListeCourses() {
       <form onSubmit={e => { e.preventDefault(); if (nouveau.trim()) add.mutate() }} className="flex gap-2 mb-6 print:hidden">
         <input value={nouveau} onChange={e => setNouveau(e.target.value)} placeholder={t('courses.addPlaceholder')}
           className="flex-1 px-4 py-2 rounded-xl border border-gray-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-orange-400" />
-        <button disabled={!nouveau.trim() || add.isPending} className="px-4 py-2 bg-orange-600 text-white rounded-xl text-sm disabled:opacity-50">{t('frigo.add')}</button>
+        <button disabled={!nouveau.trim() || add.isPending} className="px-4 py-2 bg-orange-600 text-cta-ink rounded-xl text-sm disabled:opacity-50">{t('frigo.add')}</button>
       </form>
 
       {isLoading
@@ -238,7 +238,7 @@ function ChoixRecettes({ hasItems, onDone, onCancel }) {
       )}
       {gen.isError && <p className="text-sm text-red-600 mb-3">{gen.error?.response?.data?.detail || t('courses.generateError')}</p>}
       <button onClick={() => gen.mutate()} disabled={selectedIds.length === 0 || gen.isPending}
-        className="w-full py-3 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-semibold rounded-xl">
+        className="w-full py-3 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-cta-ink font-semibold rounded-xl">
         {gen.isPending ? t('courses.generating') : t(selectedIds.length > 1 ? 'courses.generateMany' : 'courses.generateOne', { n: selectedIds.length })}
       </button>
     </div>

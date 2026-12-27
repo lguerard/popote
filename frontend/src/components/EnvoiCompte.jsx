@@ -30,7 +30,7 @@ export default function EnvoiCompte({ recipeIds = [], tout = false }) {
         {comptes.map(c => (
           <button key={c.id} onClick={() => { setDestinataire(c.id); envoi.reset() }}
             className={`px-3 py-1.5 rounded-full border ${
-              destinataire === c.id ? 'bg-orange-600 border-orange-600 text-white' : 'bg-white border-gray-200 hover:border-orange-300'
+              destinataire === c.id ? 'bg-orange-600 border-orange-600 text-cta-ink' : 'bg-white border-gray-200 hover:border-orange-300'
             }`}>
             👤 {c.display_name}
           </button>
@@ -44,7 +44,7 @@ export default function EnvoiCompte({ recipeIds = [], tout = false }) {
         </label>
       )}
       <button onClick={() => envoi.mutate()} disabled={!destinataire || envoi.isPending}
-        className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:opacity-50">
+        className="px-4 py-2 bg-orange-600 text-cta-ink rounded-lg hover:bg-orange-700 disabled:opacity-50">
         {envoi.isPending ? t('envoi.sending') : tout ? t('envoi.shareAll') : t('envoi.sendRecipe')}
       </button>
       {resultat && (

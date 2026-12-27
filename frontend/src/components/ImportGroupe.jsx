@@ -98,7 +98,7 @@ export default function ImportGroupe({ initialText = '' }) {
         )}
         {fini && (
           <div className="flex gap-3">
-            <Link to="/" className="px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-lg text-sm font-medium">{t('importGroupe.seeRecipes')}</Link>
+            <Link to="/" className="px-4 py-2 bg-orange-600 hover:bg-orange-700 text-cta-ink rounded-lg text-sm font-medium">{t('importGroupe.seeRecipes')}</Link>
             <button onClick={() => { setLot(null); setEtats({}); setTexte('') }}
               className="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm">{t('importGroupe.importMore')}</button>
           </div>
@@ -119,7 +119,7 @@ export default function ImportGroupe({ initialText = '' }) {
       />
       {erreur && <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm">{erreur}</div>}
       <button type="submit" disabled={envoi || nb === 0}
-        className="w-full py-3 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold rounded-xl transition-colors">
+        className="w-full py-3 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed text-cta-ink font-semibold rounded-xl transition-colors">
         {envoi ? t('envoi.sending') : nb ? t(nb > 1 ? 'importGroupe.importMany' : 'importGroupe.importOne', { n: nb }) : t('importGroupe.importLinks')}
       </button>
       <p className="text-xs text-gray-400 text-center">

@@ -2,10 +2,93 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face { font-family: "Nunito Sans"; font-weight: 400; font-display: swap; src: url(./fonts/nunito-sans-400.woff2) format("woff2"); }
+@font-face { font-family: "Nunito Sans"; font-weight: 600; font-display: swap; src: url(./fonts/nunito-sans-600.woff2) format("woff2"); }
+@font-face { font-family: "Nunito Sans"; font-weight: 700; font-display: swap; src: url(./fonts/nunito-sans-700.woff2) format("woff2"); }
+@font-face { font-family: Fredoka; font-weight: 600; font-display: swap; src: url(./fonts/fredoka-600.woff2) format("woff2"); }
+
+/* Lumière de la cuisine : ces quatre couleurs peignent le décor, les lampes
+   et le verre. Elles se réchauffent d'étape en étape (components/Cuisine.jsx). */
+@property --s1 { syntax: "<color>"; inherits: true; initial-value: #0b2b25; }
+@property --s2 { syntax: "<color>"; inherits: true; initial-value: #1d5a49; }
+@property --s3 { syntax: "<color>"; inherits: true; initial-value: #ffcf86; }
+@property --w { syntax: "<color>"; inherits: true; initial-value: #0c2a24; }
+
 @layer base {
-  body {
-    @apply bg-amber-50 text-gray-900 antialiased;
+  :root {
+    color-scheme: dark;
+    --s1: #0b2b25; --s2: #1d5a49; --s3: #ffcf86; --w: #0c2a24;
+    transition: --s1 1.4s, --s2 1.4s, --s3 1.4s, --w 1.4s;
+    --edge: rgb(255 248 225 / .2);
+    --tabbar: 64px;
+
+    --cta: 255 138 60; --cta-clair: 255 170 104; --cta-ink: 43 16 2;
+    --fond-blanc: 26 62 53; --fond-50: 31 71 61; --fond-100: 40 82 70; --fond-200: 52 97 84; --fond-nuit: 9 32 27;
+    --texte-900: 255 248 234; --texte-800: 243 238 221; --texte-700: 228 230 212; --texte-600: 207 223 207;
+    --texte-500: 190 209 194; --texte-400: 178 199 184; --texte-300: 158 181 166;
+    --bord-50: 38 78 67; --bord-100: 48 88 76; --bord-200: 66 108 95; --bord-300: 92 134 120;
+    --orange-50: 47 70 50; --orange-100: 66 78 48; --orange-200: 86 88 50; --texte-orange: 255 184 132; --bord-orange: 168 120 74;
+    --rouge: 200 52 36; --rouge-50: 74 36 30; --rouge-100: 94 46 38; --texte-rouge: 255 176 162; --bord-rouge: 128 64 54;
+    --vert: 28 118 70; --vert-vif: 126 214 150; --vert-50: 30 84 60; --vert-100: 36 96 68; --texte-vert: 160 234 178; --bord-vert: 64 130 94;
+    --bleu-50: 28 72 92; --bleu-100: 34 84 106; --texte-bleu: 168 218 242; --bord-bleu: 58 112 138;
+    --ambre-50: 72 66 34; --ambre-100: 88 78 38; --texte-ambre: 255 214 128; --bord-ambre: 140 118 58;
   }
+  @media (min-width: 1024px) { :root { --tabbar: 0px; } }
+
+  html { background: var(--w); }
+  body {
+    @apply font-sans text-ink antialiased;
+    position: relative; isolation: isolate; min-height: 100vh; overflow-x: clip;
+    background: var(--w); font-variant-numeric: tabular-nums;
+  }
+  /* Deux lampes hors champ, de la couleur du décor. */
+  body::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+    background:
+      radial-gradient(560px 480px at 0 640px, color-mix(in srgb, var(--s2) 85%, transparent), transparent),
+      radial-gradient(520px 520px at 100% 1040px, color-mix(in srgb, var(--s3) 26%, transparent), transparent),
+      radial-gradient(640px 640px at 20% 1720px, color-mix(in srgb, var(--s2) 70%, transparent), transparent);
+  }
+  :focus-visible { outline: 3px solid rgb(var(--texte-900)); outline-offset: 2px; }
+  input:not([type="checkbox"], [type="radio"], [type="file"]), textarea, select { background-color: rgb(var(--fond-nuit) / .55); }
+  ::placeholder { color: rgb(var(--texte-500)); opacity: 1; }
+  /* Au doigt : 44 px au moins. */
+  @media (pointer: coarse) {
+    button, select, input:not([type="checkbox"], [type="radio"], [type="file"]) { min-height: 44px; }
+  }
+}
+
+@layer components {
+  .glass {
+    background: linear-gradient(180deg, rgb(255 248 225 / .15), rgb(255 248 225 / .06)), color-mix(in srgb, var(--w) 64%, transparent);
+    box-shadow: inset 0 1px 0 rgb(255 248 225 / .32), inset 0 0 0 1px rgb(255 248 225 / .13), 0 24px 48px -16px rgb(0 0 0 / .5);
+  }
+  /* Barres et fenêtres : lisibles même sans flou. */
+  .glass-bar {
+    background: linear-gradient(180deg, rgb(255 248 225 / .13), rgb(255 248 225 / .05)), color-mix(in srgb, var(--w) 93%, transparent);
+    box-shadow: inset 0 1px 0 rgb(255 248 225 / .28), 0 16px 40px -8px rgb(0 0 0 / .5);
+    -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4);
+  }
+  .panneau { @apply glass rounded-2xl p-4 sm:p-6; }
+  .btn-cta {
+    @apply inline-flex h-14 items-center justify-center gap-2 rounded-full bg-cta px-6 text-xl font-bold text-cta-ink transition-colors hover:bg-orange-300 disabled:opacity-50;
+    box-shadow: 0 0 40px -4px color-mix(in srgb, var(--s3) 60%, transparent);
+  }
+  .btn-verre { @apply glass-bar inline-flex h-14 items-center justify-center gap-2 rounded-full px-6 font-semibold; }
+
+  /* Décor de la cuisine, bord à bord */
+  .cuisine { position: absolute; inset-inline: 0; bottom: 0; width: 100%; height: max(528px, 37.5vw); pointer-events: none; }
+  .cuisine-item { transition: transform .9s cubic-bezier(.5, -.3, .8, .6), opacity .2s .75s; }
+  .cuisine-item.dedans, .cuisine-item.attend { opacity: 0; }
+  .cuisine-item.attend { transition: none; }
+  .cuisine-vapeur { transition: opacity 1.4s; }
+  .cuisine-vapeur circle { animation: vapeur 6s linear infinite; opacity: 0; }
+  @keyframes vapeur { 0% { transform: translateY(0); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-170px); opacity: 0; } }
+  .cuisine-feu { transform-origin: 800px 548px; transition: transform 1s; }
+  .heros { position: relative; left: 50%; width: 100vw; margin-left: -50vw; height: 632px; margin-top: -96px; }
+  .cuisine { bottom: 40px; }
+  .heros .cuisine { -webkit-mask-image: linear-gradient(#000 90%, transparent); mask-image: linear-gradient(#000 90%, transparent); }
+  @media (max-height: 640px) { .mode-cuisine .cuisine { opacity: .25; } }
 }
 
 @layer utilities {
@@ -13,9 +96,24 @@
   .scrollbar-hide::-webkit-scrollbar { display: none; }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, :root { animation: none !important; transition: none !important; }
+  .cuisine-vapeur circle { opacity: .5; }
+}
+
 @media print {
+  /* Noir sur blanc : les couleurs de l'écran sont faites pour un fond sombre. */
+  :root {
+    color-scheme: light;
+    --fond-blanc: 255 255 255; --fond-50: 249 250 251; --fond-100: 243 244 246; --fond-200: 229 231 235;
+    --texte-900: 17 24 39; --texte-800: 31 41 55; --texte-700: 55 65 81; --texte-600: 75 85 99; --texte-500: 107 114 128; --texte-400: 107 114 128; --texte-300: 107 114 128;
+    --bord-50: 243 244 246; --bord-100: 229 231 235; --bord-200: 229 231 235; --bord-300: 209 213 219;
+    --orange-50: 255 247 237; --orange-100: 255 237 213; --orange-200: 254 215 170; --texte-orange: 194 65 12; --bord-orange: 253 186 116;
+    --texte-vert: 21 128 61; --texte-bleu: 3 105 161; --texte-ambre: 146 64 14; --texte-rouge: 185 28 28;
+  }
   nav, .print\:hidden { display: none !important; }
   body { background: white; }
+  body::before { display: none; }
   main { max-width: 100%; padding: 0; }
   button, a[class*="bg-orange"], a[class*="bg-red"] { display: none !important; }
   button.print-keep { display: flex !important; }

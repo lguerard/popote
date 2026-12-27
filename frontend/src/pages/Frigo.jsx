@@ -64,7 +64,7 @@ export default function Frigo() {
       </label>
 
       <button onClick={chercher} disabled={!items.length || search.isPending}
-        className="w-full py-3 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-semibold rounded-xl mb-8">
+        className="w-full py-3 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-cta-ink font-semibold rounded-xl mb-8">
         {search.isPending ? t('frigo.searching') : t('frigo.find')}
       </button>
 
