@@ -40,6 +40,7 @@ android {
     kotlinOptions {
         jvmTarget = "11"
     }
+    testOptions { unitTests.isIncludeAndroidResources = true } // CAP
     buildFeatures {
         compose = true
         buildConfig = true
@@ -66,4 +67,6 @@ dependencies {
     implementation(libs.coroutines.android)
     debugImplementation(libs.androidx.ui.tooling)
     testImplementation(libs.junit)
+    testImplementation("org.robolectric:robolectric:4.14.1") // CAP
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0") // CAP
 }

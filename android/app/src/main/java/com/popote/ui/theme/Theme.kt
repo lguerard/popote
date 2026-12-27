@@ -6,6 +6,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.TextStyle
+import com.popote.R
 import com.popote.data.ColorSource
 import com.popote.data.ThemeMode
 import com.popote.data.ThemeSettings
@@ -71,7 +76,22 @@ fun seedColorScheme(seed: Long, dark: Boolean): ColorScheme {
 /** L'orange de Popote : couleurs d'origine en clair, fonds assortis. */
 private fun popoteColorScheme(dark: Boolean): ColorScheme {
     val base = seedColorScheme(0xFFEA580C, dark)
-    return if (dark) base else base.copy(
+    // En sombre : le vert de la cuisine du site.
+    return if (dark) base.copy(
+        primary = Color(0xFFFFAA68), onPrimary = Color(0xFF2B1002),
+        primaryContainer = Color(0xFF424E30), onPrimaryContainer = Color(0xFFFFF8EA),
+        secondaryContainer = Color(0xFF285246), onSecondaryContainer = Color(0xFFFFF8EA),
+        tertiaryContainer = Color(0xFF584E26), onTertiaryContainer = Color(0xFFFFE9B8),
+        background = Color(0xFF0C2A24), onBackground = Color(0xFFFFF8EA),
+        surface = Color(0xFF0C2A24), onSurface = Color(0xFFFFF8EA),
+        surfaceVariant = Color(0xFF285246), onSurfaceVariant = Color(0xFFCFDFCF),
+        outline = Color(0xFF8FAF9F), outlineVariant = Color(0xFF426C5F),
+        surfaceBright = Color(0xFF346154), surfaceDim = Color(0xFF09201B),
+        surfaceContainerLowest = Color(0xFF09201B), surfaceContainerLow = Color(0xFF143830),
+        surfaceContainer = Color(0xFF1A3E35), surfaceContainerHigh = Color(0xFF1F473D),
+        surfaceContainerHighest = Color(0xFF285246),
+        inverseSurface = Color(0xFFF3EEDD), inverseOnSurface = Color(0xFF0C2A24),
+    ) else base.copy(
         primary = Orange600, onPrimary = Color.White,
         primaryContainer = Orange100, onPrimaryContainer = Orange700,
         background = Amber50, surfaceVariant = Orange50,
@@ -86,6 +106,26 @@ fun ThemeSettings.isDark(): Boolean = when (mode) {
     ThemeMode.SYSTEM -> isSystemInDarkTheme()
 }
 
+private val Nunito = FontFamily(
+    Font(R.font.nunito_sans_400, FontWeight.Normal),
+    Font(R.font.nunito_sans_600, FontWeight.SemiBold),
+    Font(R.font.nunito_sans_700, FontWeight.Bold),
+)
+private val Fredoka = FontFamily(Font(R.font.fredoka_600, FontWeight.SemiBold))
+
+/** Les polices du site : Fredoka pour les titres, Nunito Sans pour le reste. */
+private val Typographie = Typography().run {
+    fun TextStyle.titre() = copy(fontFamily = Fredoka)
+    fun TextStyle.texte() = copy(fontFamily = Nunito)
+    copy(
+        displayLarge.titre(), displayMedium.titre(), displaySmall.titre(),
+        headlineLarge.titre(), headlineMedium.titre(), headlineSmall.titre(),
+        titleLarge.texte(), titleMedium.texte(), titleSmall.texte(),
+        bodyLarge.texte(), bodyMedium.texte(), bodySmall.texte(),
+        labelLarge.texte(), labelMedium.texte(), labelSmall.texte(),
+    )
+}
+
 @Composable
 fun PopoteTheme(settings: ThemeSettings = ThemeSettings(), content: @Composable () -> Unit) {
     val dark = settings.isDark()
@@ -96,5 +136,5 @@ fun PopoteTheme(settings: ThemeSettings = ThemeSettings(), content: @Composable 
         settings.color == ColorSource.CUSTOM -> seedColorScheme(settings.customColor, dark)
         else -> popoteColorScheme(dark)
     }
-    MaterialTheme(colorScheme = colors, typography = Typography(), content = content)
+    MaterialTheme(colorScheme = colors, typography = Typographie, content = content)
 }

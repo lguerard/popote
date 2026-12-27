@@ -38,14 +38,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.popote.ui.components.ordreEtagere
+import com.popote.ui.components.lumiereA
+import com.popote.ui.components.imageIngredient
+import com.popote.ui.components.couleursCuisine
+import com.popote.ui.components.bordABord
+import com.popote.ui.components.SurEtagere
+import com.popote.ui.components.Cuisine
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.SubcomposeAsyncImage
 import com.popote.data.HomeBlock
 import com.popote.data.Recipe
 import com.popote.ui.components.BentoTile
-import com.popote.ui.components.CookieShape
 import com.popote.ui.components.LocalServerUrl
-import com.popote.ui.components.Pill
 import com.popote.ui.components.RecipeCard
 import com.popote.ui.components.RecipePlaceholder
 import com.popote.ui.components.heroColors
@@ -135,29 +149,38 @@ fun HomeScreen(
     // dès qu'un bloc est affiché ou masqué.
     LaunchedEffect(shown) { shown?.let(vm::loadDashboard) }
 
+    // Le décor monte derrière la barre d'état : ses icônes sont claires tant
+    // qu'il est en haut, même avec le thème clair.
+    val decor = HomeBlock.TONIGHT in blocks
+    val grille = rememberLazyGridState()
+    val surDecor by remember(decor) { derivedStateOf { decor && grille.firstVisibleItemIndex == 0 } }
+    IconesBarreEtat(claires = surDecor)
+
     Scaffold { padding ->
+        val haut = padding.calculateTopPadding()
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = { vm.load(pullToRefresh = true); shown?.let(vm::loadDashboard) },
-            modifier = Modifier.padding(padding).fillMaxSize(),
+            modifier = Modifier.padding(top = if (decor) 0.dp else haut, bottom = padding.calculateBottomPadding()).fillMaxSize(),
         ) {
             LazyVerticalGrid(
+                state = grille,
                 columns = GridCells.Adaptive(160.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (decor) 0.dp else 8.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                val entete: @Composable (Modifier) -> Unit = { m ->
+                    Row(m, verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
                                 LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM", Langue.locale))
                                     .replaceFirstChar { it.uppercase() },
                                 style = MaterialTheme.typography.titleSmall,
-                                color = cs.onSurfaceVariant,
+                                color = if (decor) LocalContentColor.current else cs.onSurfaceVariant,
                             )
-                            Text(tr("On mange quoi ?"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
+                            if (!decor) Text(tr("On mange quoi ?"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
                         }
                         FilledIconButton(
                             onClick = onAssistantClick,
@@ -182,9 +205,11 @@ fun HomeScreen(
                     }
                 }
 
-                if (HomeBlock.TONIGHT in blocks) item(span = { GridItemSpan(maxLineSpan) }) {
-                    TonightHero(
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    if (!decor) entete(Modifier) else TonightHero(
                         dashboard = dashboard,
+                        haut = haut,
+                        entete = entete,
                         onOpen = onRecipeClick,
                         onCook = onCook,
                         onPlan = { onOpenTab("planning") },
@@ -335,128 +360,143 @@ private fun RoundChip(label: String, selected: Boolean, onClick: () -> Unit, ton
     }
 }
 
-/** Le grand bloc du haut : le repas prévu aujourd'hui, ou une invitation à en prévoir un. */
+/** Icônes de la barre d'état claires sur le décor ; celles du thème ailleurs, et en quittant l'écran. */
+@Composable
+private fun IconesBarreEtat(claires: Boolean) {
+    val vue = LocalView.current
+    val themeClair = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    DisposableEffect(claires, themeClair) {
+        val barre = (vue.context as? android.app.Activity)?.window?.let { WindowCompat.getInsetsController(it, vue) }
+        barre?.isAppearanceLightStatusBars = themeClair && !claires
+        onDispose { barre?.isAppearanceLightStatusBars = themeClair }
+    }
+}
+
+/**
+ * Le haut de l'accueil : la cuisine bord à bord, avec le repas prévu et ses
+ * ingrédients sur l'étagère, ou une invitation à en prévoir un.
+ */
 @Composable
 private fun TonightHero(
     dashboard: Dashboard,
+    haut: Dp,
+    entete: @Composable (Modifier) -> Unit,
     onOpen: (String) -> Unit,
     onCook: (String, Int) -> Unit,
     onPlan: () -> Unit,
     onIdea: () -> Unit,
 ) {
-    val hero = heroColors()
-    val recipe = dashboard.tonight
-    Surface(
-        onClick = { if (recipe != null) onOpen(recipe.id) else onPlan() },
-        shape = RoundedCornerShape(36.dp),
-        color = hero.container,
-        contentColor = hero.content,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        if (recipe == null) {
-            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Pill(tr("Ce soir"), hero.accent, hero.onAccent)
-                Text(tr("Rien de prévu pour l'instant"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
-                Text(tr("Choisis une recette dans le planning, ou demande une idée avec ce qu'il te reste."),
-                    style = MaterialTheme.typography.bodyLarge, color = hero.muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = onPlan, border = BorderStroke(1.5.dp, hero.outline),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = hero.content),
-                        modifier = Modifier.height(52.dp)) { Text(tr("Planifier"), fontWeight = FontWeight.Bold) }
-                    Spacer(Modifier.weight(1f))
-                    CookieButton(tr("Une idée ?"), onClick = onIdea, size = 96)
-                }
-            }
-            return@Surface
-        }
-        TonightRecipe(recipe, dashboard.tonightMeal, onCook)
+    val recipe = dashboard.tonight?.affichee()
+    val base = recipe?.servings?.takeIf { it > 0 }
+    var servings by rememberSaveable(recipe?.id) { mutableIntStateOf(base ?: 0) }
+    val etagere = remember(recipe) {
+        recipe?.let { r -> ordreEtagere(r.ingredients, r.steps).take(6).map { SurEtagere(it.first.name, false) } }.orEmpty()
     }
-}
-
-@Composable
-private fun TonightRecipe(prevue: Recipe, meal: String?, onCook: (String, Int) -> Unit) {
-    val recipe = prevue.affichee()
-    val hero = heroColors()
-    val base = recipe.servings?.takeIf { it > 0 }
-    var servings by rememberSaveable(recipe.id) { mutableIntStateOf(base ?: 0) }
-    val scale = if (base != null && servings > 0) servings.toDouble() / base else 1.0
-    Box {
-        // Photo de la recette, en assiette, débordant du coin.
-        Box(
-            Modifier.align(Alignment.TopEnd).offset(x = 28.dp, y = (-24).dp).size(150.dp)
-                .clip(CircleShape).background(hero.raised).padding(12.dp).clip(CircleShape),
-        ) {
-            val image = imageUrl(recipe.thumbnail_url, LocalServerUrl.current)
-            if (image != null) SubcomposeAsyncImage(
-                model = image, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                error = { RecipePlaceholder(recipe.category) },
-                loading = { RecipePlaceholder(recipe.category) },
-            ) else RecipePlaceholder(recipe.category)
-        }
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Pill(if (meal == "déjeuner") tr("Ce midi · déjeuner") else tr("Ce soir · dîner"), hero.accent, hero.onAccent)
-            Column(Modifier.padding(end = 110.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(recipe.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black,
-                    maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Text(
-                    listOfNotNull(
-                        recipe.totalTime.takeIf { it > 0 }?.let { "$it min" },
-                        recipe.category?.let { tr(it) }?.replaceFirstChar { it.uppercase() },
-                        sourceLabel(recipe.source_type)?.let { tr("depuis {0}", it).lowercase() },
-                    ).joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium, color = hero.muted,
-                )
-            }
-            if (base != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(tr("Portions"), style = MaterialTheme.typography.titleSmall, color = hero.muted)
-                    Row(
-                        Modifier.clip(CircleShape).background(hero.raised).padding(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+    val deco = couleursCuisine(lumiereA(0f).fond)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.bordABord(16.dp).height(584.dp + haut)) {
+            Cuisine(
+                etagere, feu = if (recipe != null) 0.6f else 0f, vapeur = if (recipe != null) 0.3f else 0f, avancement = 0f,
+                fondu = MaterialTheme.colorScheme.background,
+                modifier = Modifier.fillMaxSize().padding(bottom = 32.dp),
+            )
+            CompositionLocalProvider(LocalContentColor provides deco.content) {
+                Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = haut + 4.dp, bottom = 16.dp)) {
+                    entete(Modifier)
+                    Column(
+                        Modifier.fillMaxWidth().then(if (recipe != null) Modifier.clickable { onOpen(recipe.id) } else Modifier)
+                            .padding(top = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        IconButton(onClick = { if (servings > 1) servings-- }, modifier = Modifier.size(44.dp)) {
-                            Icon(Icons.Default.Remove, tr("Une portion de moins"), tint = hero.content)
-                        }
-                        Text("$servings", Modifier.widthIn(min = 28.dp), fontWeight = FontWeight.Black, fontSize = 20.sp,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        IconButton(onClick = { if (servings < 24) servings++ }, modifier = Modifier.size(44.dp)) {
-                            Icon(Icons.Default.Add, tr("Une portion de plus"), tint = hero.content)
-                        }
-                    }
-                }
-            }
-            Row(verticalAlignment = Alignment.Bottom) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    recipe.ingredients.take(3).forEach { ing ->
                         Text(
-                            listOf(ingredientAmount(ing, scale), ing.name).filter { it.isNotBlank() }.joinToString(" "),
-                            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = hero.muted,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            when {
+                                recipe == null -> tr("Ce soir")
+                                dashboard.tonightMeal == "déjeuner" -> tr("Ce midi · déjeuner")
+                                else -> tr("Ce soir · dîner")
+                            },
+                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = deco.muted,
+                        )
+                        Text(
+                            recipe?.title ?: tr("Rien de prévu pour l'instant"), Modifier.widthIn(max = 560.dp),
+                            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 36.sp, lineHeight = 40.sp),
+                            fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            if (recipe == null) tr("Choisis une recette dans le planning, ou demande une idée avec ce qu'il te reste.")
+                            else listOfNotNull(
+                                recipe.totalTime.takeIf { it > 0 }?.let { "$it min" },
+                                recipe.category?.let { tr(it) }?.replaceFirstChar { it.uppercase() },
+                                sourceLabel(recipe.source_type)?.let { tr("depuis {0}", it).lowercase() },
+                            ).joinToString(" · "),
+                            Modifier.widthIn(max = 400.dp), style = MaterialTheme.typography.bodyLarge, color = deco.muted,
                         )
                     }
-                    if (recipe.ingredients.size > 3) Text(tr("+ {0} autres", recipe.ingredients.size - 3),
-                        style = MaterialTheme.typography.bodySmall, color = hero.muted)
+                    Spacer(Modifier.weight(1f))
+                    Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BoutonDecor(
+                            if (recipe != null) tr("Cuisiner") else tr("Une idée ?"), deco.accent, deco.onAccent, principal = true,
+                            onClick = { if (recipe != null) onCook(recipe.id, if (base != null) servings else 0) else onIdea() },
+                        )
+                        BoutonDecor(
+                            if (recipe != null) tr("Voir la recette") else tr("Planifier"), deco.raised, deco.content,
+                            onClick = { if (recipe != null) onOpen(recipe.id) else onPlan() },
+                        )
+                    }
                 }
-                CookieButton(tr("Cuisiner"), onClick = { onCook(recipe.id, if (base != null) servings else 0) })
             }
         }
+        if (recipe != null && recipe.ingredients.isNotEmpty()) TonightIngredients(recipe, base, servings) { servings = it }
     }
 }
 
-/** Gros bouton festonné du bloc sombre. */
 @Composable
-private fun CookieButton(label: String, onClick: () -> Unit, size: Int = 112) {
-    val hero = heroColors()
-    Surface(
-        onClick = onClick,
-        shape = remember { CookieShape() },
-        color = hero.accent,
-        contentColor = hero.onAccent,
-        modifier = Modifier.size(size.dp),
+private fun BoutonDecor(label: String, fond: Color, texte: Color, principal: Boolean = false, onClick: () -> Unit) {
+    Button(
+        onClick = onClick, modifier = Modifier.height(56.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = fond, contentColor = texte),
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(label, fontWeight = FontWeight.Black, fontSize = if (size >= 112) 18.sp else 16.sp)
+        if (principal) Icon(if (label == tr("Cuisiner")) Icons.Default.PlayArrow else Icons.Default.AutoAwesome, null, Modifier.padding(end = 6.dp))
+        Text(label, fontSize = if (principal) 20.sp else 16.sp, fontWeight = if (principal) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** Les ingrédients du repas prévu, aux portions voulues (gardées en lançant le mode cuisine). */
+@Composable
+private fun TonightIngredients(recipe: Recipe, base: Int?, servings: Int, onServings: (Int) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val scale = if (base != null && servings > 0) servings.toDouble() / base else 1.0
+    var tout by rememberSaveable(recipe.id) { mutableStateOf(false) }
+    Surface(shape = RoundedCornerShape(24.dp), color = cs.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Ingrédients"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                val image = imageUrl(recipe.thumbnail_url, LocalServerUrl.current)
+                if (image != null) SubcomposeAsyncImage(
+                    model = image, contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(56.dp).clip(CircleShape),
+                    error = { RecipePlaceholder(recipe.category) },
+                    loading = { RecipePlaceholder(recipe.category) },
+                )
+            }
+            if (base != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Portions"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
+                Row(Modifier.padding(vertical = 4.dp).clip(CircleShape).background(cs.surfaceContainerHighest), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { if (servings > 1) onServings(servings - 1) }) { Icon(Icons.Default.Remove, tr("Une portion de moins")) }
+                    Text("$servings", Modifier.widthIn(min = 28.dp), fontWeight = FontWeight.Bold, fontSize = 20.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    IconButton(onClick = { if (servings < 24) onServings(servings + 1) }) { Icon(Icons.Default.Add, tr("Une portion de plus")) }
+                }
+            }
+            recipe.ingredients.take(if (tout) Int.MAX_VALUE else 5).forEachIndexed { i, ing ->
+                if (i > 0) HorizontalDivider(color = cs.outlineVariant)
+                Row(Modifier.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Image(painterResource(imageIngredient(ing.name)), null, Modifier.size(36.dp))
+                    Text(ing.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Text(ingredientAmount(ing, scale), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                }
+            }
+            val reste = recipe.ingredients.size - 5
+            if (reste > 0 && !tout) TextButton(onClick = { tout = true }) { Text(tr("+ {0} autres", reste)) }
         }
     }
 }

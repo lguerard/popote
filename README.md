@@ -38,6 +38,8 @@ brut, ou photo — accompagnée d'une application Android native.
 - Appli Android en français ou en anglais, selon la langue du compte (Paramètres → Langue)
 - Appli Android hors ligne : la dernière liste reçue et les fiches ouvertes restent
   lisibles quand le serveur ne répond pas (lecture seule)
+- Appli Android : la cuisine du site en décor (accueil et mode cuisine), les
+  ingrédients tombent dans la casserole au fil des étapes
 - Appli Android : thème clair, sombre ou celui du téléphone ; couleurs Material You
   (fond d'écran, Android 12+), orange Popote ou une couleur au choix
 - **Sauvegarde** : toutes les recettes (images, notes, avis, historique,
