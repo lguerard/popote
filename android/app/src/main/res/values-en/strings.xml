@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_menu">On the menu today</string>
+    <string name="widget_menu_description">Your next planned meal, one tap from cooking mode.</string>
+    <string name="widget_courses">Shopping list</string>
+    <string name="widget_courses_description">Tick your shopping without opening the app.</string>
+</resources>

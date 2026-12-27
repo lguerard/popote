@@ -1,5 +1,6 @@
 package com.popote.ui.theme
 
+import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
@@ -126,15 +127,15 @@ private val Typographie = Typography().run {
     )
 }
 
+/** Couleurs choisies dans les paramètres, pour l'appli comme pour les widgets. */
+fun ThemeSettings.couleurs(context: Context, dark: Boolean): ColorScheme = when {
+    color == ColorSource.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    color == ColorSource.CUSTOM -> seedColorScheme(customColor, dark)
+    else -> popoteColorScheme(dark)
+}
+
 @Composable
 fun PopoteTheme(settings: ThemeSettings = ThemeSettings(), content: @Composable () -> Unit) {
-    val dark = settings.isDark()
-    val context = LocalContext.current
-    val colors = when {
-        settings.color == ColorSource.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        settings.color == ColorSource.CUSTOM -> seedColorScheme(settings.customColor, dark)
-        else -> popoteColorScheme(dark)
-    }
-    MaterialTheme(colorScheme = colors, typography = Typographie, content = content)
+    MaterialTheme(colorScheme = settings.couleurs(LocalContext.current, settings.isDark()), typography = Typographie, content = content)
 }

@@ -51,6 +51,8 @@ The app and the recipes it produces are in French.
   household link
 - The backdrop follows the recipe: flames and steam, the glow of the oven, or
   cool light for a salad; the pot takes the colour of the ingredients
+- Android widgets: the next planned meal with a “Cook” button, and the shopping
+  list to tick from the home screen
 - Android app: in cooking mode, steps read aloud, free timers and the volume
   keys to change step
 - Android app: light theme, dark theme or the phone's; Material You colours

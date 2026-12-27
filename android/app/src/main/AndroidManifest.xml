@@ -54,6 +54,20 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/photos" />
         </provider>
 
+        <receiver android:name=".widget.MenuWidgetReceiver" android:exported="false" android:label="@string/widget_menu">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_menu" />
+        </receiver>
+
+        <receiver android:name=".widget.CoursesWidgetReceiver" android:exported="false" android:label="@string/widget_courses">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_courses" />
+        </receiver>
+
         <receiver android:name=".data.MinuteurReceiver" android:exported="false" />
     </application>
 

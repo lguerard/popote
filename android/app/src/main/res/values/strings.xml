@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Popote</string>
+    <!-- Liste des widgets du téléphone : dans la langue du téléphone, pas du compte. -->
+    <string name="widget_menu">Au menu aujourd\'hui</string>
+    <string name="widget_menu_description">Le prochain repas prévu, et le mode cuisine à un doigt.</string>
+    <string name="widget_courses">Liste de courses</string>
+    <string name="widget_courses_description">Coche tes courses sans ouvrir l\'appli.</string>
 </resources>
