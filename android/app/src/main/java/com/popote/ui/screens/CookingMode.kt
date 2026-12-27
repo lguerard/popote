@@ -7,7 +7,6 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.VibrationEffect
 import android.os.Vibrator
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
@@ -17,6 +16,17 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ShoppingBasket
 import com.popote.ui.components.heroColors
+import com.popote.ui.components.Cuisine
+import com.popote.ui.components.LocalHeroColors
+import com.popote.ui.components.SurEtagere
+import com.popote.ui.components.couleursCuisine
+import com.popote.ui.components.lumiereA
+import com.popote.ui.components.ordreEtagere
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -120,9 +130,31 @@ fun CookingModeOverlay(
         timers.add(CookTimer(nextId++, label, seconds, System.currentTimeMillis() + seconds * 1000L, seconds))
     }
 
-    val hero = heroColors()
+    // Le décor du site : la cuisine se réchauffe d'étape en étape et les
+    // ingrédients tombent dans la casserole quand l'étape les cite.
+    val avancement = if (steps.size > 1) stepIdx.coerceAtLeast(0) / (steps.size - 1f) else 0f
+    val etagere = remember(recipe) { ordreEtagere(ingredients, steps).filter { it.second != null } }
+    val fond by animateColorAsState(lumiereA(avancement).fond, tween(1400), label = "fond")
+    val hero = couleursCuisine(fond)
     val cs = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxSize(), color = hero.container, contentColor = hero.content) {
+    CompositionLocalProvider(LocalHeroColors provides hero) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(fond)) {
+        // Place gardée sous le texte pour la casserole et l'étagère ; sur un
+        // petit écran, ou devant la liste de mise en place, le décor s'efface.
+        val decorVisible = stepIdx >= 0 && maxHeight >= 640.dp
+        // Une étape longue passe devant l'étagère : son minuteur reste visible.
+        val longue = (steps.getOrNull(stepIdx)?.text?.length ?: 0) > 130
+        val place = if (!decorVisible) 0.dp else if (maxHeight >= 780.dp && !longue) 256.dp else 172.dp
+        val presence by animateFloatAsState(if (decorVisible) 1f else 0.22f, tween(600), label = "décor")
+        Cuisine(
+            etagere.map { (ing, etape) -> SurEtagere(ing.name, etape!! <= stepIdx) },
+            feu = when { stepIdx < 0 -> 0f; stepIdx >= steps.size - 1 -> 0.3f; else -> 0.6f + 0.4f * avancement },
+            vapeur = if (stepIdx < 0) 0f else 0.3f + 0.45f * avancement,
+            avancement = avancement, fondu = fond,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 48.dp)
+                .fillMaxWidth().height(528.dp).graphicsLayer { alpha = presence },
+        )
+    Surface(Modifier.fillMaxSize(), color = Color.Transparent, contentColor = hero.content) {
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -228,7 +260,7 @@ fun CookingModeOverlay(
                 ) {
                     // Partie de la recette en cours (« Pâte », « Glaçage »).
                     step.section?.takeIf { it.isNotBlank() }?.let { PartTitle(it, hero.accent) }
-                    Text(step.text, fontSize = 28.sp, lineHeight = 35.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(step.text, fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
                     // Les étapes disent « ajouter la farine », rarement combien :
                     // les quantités des ingrédients cités, sous les yeux.
                     if (stepIngredients.isNotEmpty()) {
@@ -273,20 +305,21 @@ fun CookingModeOverlay(
                 }
             }
 
+            if (place > 0.dp) Spacer(Modifier.height(place))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = { if (page > 0) page-- }, enabled = page > 0,
-                    shape = RoundedCornerShape(32.dp),
-                    border = BorderStroke(1.5.dp, hero.outline),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = hero.content),
-                    modifier = Modifier.width(88.dp).height(112.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = hero.raised, contentColor = hero.content,
+                        disabledContainerColor = hero.raised, disabledContentColor = hero.content.copy(alpha = 0.4f),
+                    ),
+                    modifier = Modifier.width(80.dp).height(72.dp),
                 ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Étape précédente"), Modifier.size(28.dp)) }
                 val last = page >= pageCount - 1
                 Button(
                     onClick = { if (last) finished = true else page++ },
-                    shape = RoundedCornerShape(40.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = hero.accent, contentColor = hero.onAccent),
-                    modifier = Modifier.weight(1f).height(112.dp),
+                    modifier = Modifier.weight(1f).height(72.dp),
                 ) {
                     if (last) Icon(Icons.Default.Check, null, Modifier.size(28.dp).padding(end = 6.dp))
                     Text(
@@ -295,11 +328,13 @@ fun CookingModeOverlay(
                             stepIdx < 0 -> tr("C'est parti")
                             else -> tr("Étape suivante")
                         },
-                        fontSize = 26.sp, fontWeight = FontWeight.Black,
+                        fontSize = 22.sp, fontWeight = FontWeight.Bold,
                     )
                 }
             }
         }
+    }
+    }
     }
 
     if (showAllIngredients) {

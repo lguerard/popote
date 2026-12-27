@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,7 +33,7 @@ import kotlin.math.sin
 
 /*
  * Briques du style « 2026 » (Material 3 Expressive) : grand bloc sombre pour
- * l'action du moment, bouton festonné, progression ondulée, tuiles et barre de
+ * l'action du moment, progression ondulée, tuiles et barre de
  * navigation flottante. Les couleurs viennent du thème, Material You compris.
  */
 
@@ -48,8 +49,12 @@ data class HeroColors(
     val outline: Color,
 )
 
+/** Remplace les couleurs du bloc sombre quand il est posé sur un décor (mode cuisine). */
+val LocalHeroColors = staticCompositionLocalOf<HeroColors?> { null }
+
 @Composable
 fun heroColors(): HeroColors {
+    LocalHeroColors.current?.let { return it }
     val cs = MaterialTheme.colorScheme
     val dark = cs.background.luminance() < 0.5f
     return if (dark) HeroColors(
@@ -73,26 +78,6 @@ fun heroColors(): HeroColors {
             raised = cs.surface.copy(alpha = 0.12f),
             outline = cs.surface.copy(alpha = 0.4f),
         )
-    }
-}
-
-/** Forme festonnée (« cookie ») des boutons principaux. */
-class CookieShape(private val lobes: Int = 9, private val depth: Float = 0.075f) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val path = Path()
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val r = min(cx, cy) / (1f + depth)
-        val n = 144
-        for (i in 0..n) {
-            val a = i.toFloat() / n * 2f * PI.toFloat()
-            val rr = r * (1f + depth * cos(lobes * a))
-            val x = cx + rr * cos(a)
-            val y = cy + rr * sin(a)
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        path.close()
-        return Outline.Generic(path)
     }
 }
 
@@ -166,10 +151,12 @@ data class NavItem(val route: String, val label: String, val icon: ImageVector)
 @Composable
 fun FloatingNavBar(items: List<NavItem>, selected: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
-    Box(
+    BoxWithConstraints(
         modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
+        // Sur un écran étroit, le dernier bouton serait écrasé.
+        val marge = if (maxWidth < 350.dp) 10.dp else 14.dp
         Surface(shape = CircleShape, color = cs.inverseSurface, shadowElevation = 6.dp) {
             Row(
                 Modifier.padding(6.dp).selectableGroup(),
@@ -187,7 +174,7 @@ fun FloatingNavBar(items: List<NavItem>, selected: String?, onSelect: (String) -
                             .background(bg)
                             .selectable(selected = on, onClick = { onSelect(item.route) }, role = Role.Tab)
                             .animateContentSize()
-                            .padding(horizontal = if (on) 16.dp else 14.dp),
+                            .padding(horizontal = if (on) marge + 2.dp else marge),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {

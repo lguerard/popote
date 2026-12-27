@@ -340,6 +340,7 @@ private val INTERFACE = mapOf(
     "👥 Portions" to "👥 Servings",
     "Nutrition" to "Nutrition",
     "Ingrédients" to "Ingredients",
+    "Voir la recette" to "See the recipe",
     "👥 {0} pers." to "👥 Serves {0}",
     "Touchez une quantité pour l'ajuster : les autres suivent." to "Tap a quantity to adjust it: the others follow.",
     "Préparation" to "Instructions",
