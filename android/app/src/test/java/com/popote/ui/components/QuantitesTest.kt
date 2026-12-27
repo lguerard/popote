@@ -1,13 +1,10 @@
 package com.popote.ui.components
 
-import com.popote.data.Ingredient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class QuantitesTest {
-    private fun ingredient(nom: String) = Ingredient(quantity = null, unit = null, name = nom, notes = null)
-
     @Test
     fun `fractions et nombres`() {
         assertEquals(0.5, parseFraction("1/2")!!, 0.0)
@@ -34,11 +31,5 @@ class QuantitesTest {
         assertEquals(30, parseStepSeconds("Mix for 30 seconds"))
         assertNull(parseStepSeconds("Ajouter 3 œufs"))
         assertEquals("1h05:00", formatSeconds(3900))
-    }
-
-    @Test
-    fun `ingrédients cités par une étape`() {
-        val liste = listOf("gros sel", "œufs", "farine de blé").map(::ingredient)
-        assertEquals(listOf("œufs", "farine de blé"), ingredientsForStep("Mélanger la farine et 1 œuf", liste).map { it.name })
     }
 }

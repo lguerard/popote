@@ -1,15 +1,7 @@
 package com.popote.ui.components
 
-import com.popote.data.Ingredient
-import com.popote.data.Step
-import java.text.Normalizer
-
 // Quel dessin montrer pour un ingrédient : les mêmes règles que le site
 // (frontend/src/ingredients.js), à garder identiques.
-
-private val ACCENTS = Regex("[\\u0300-\\u036f]")
-private fun plier(texte: String) =
-    Normalizer.normalize(texte.lowercase().replace("œ", "oe"), Normalizer.Form.NFD).replace(ACCENTS, "")
 
 // Dans l'ordre : « lait de coco » est une boîte, pas une bouteille de lait.
 private val DESSINS = listOf(
@@ -38,12 +30,4 @@ private val DESSINS = listOf(
 fun dessin(nom: String): String {
     val texte = plier(nom)
     return DESSINS.firstOrNull { (_, motif) -> motif.containsMatchIn(texte) }?.first ?: "bocal"
-}
-
-/** Chaque ingrédient avec la première étape qui le cite (null : aucune), dans l'ordre où ils servent. */
-fun ordreEtagere(ingredients: List<Ingredient>, steps: List<Step>): List<Pair<Ingredient, Int?>> {
-    val cites = steps.map { ingredientsForStep(it.text, ingredients) }
-    return ingredients
-        .map { ing -> ing to cites.indexOfFirst { c -> c.any { it === ing } }.takeIf { it >= 0 } }
-        .sortedBy { it.second ?: Int.MAX_VALUE }
 }

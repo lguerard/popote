@@ -19,7 +19,7 @@ brut, ou photo — accompagnée d'une application Android native.
 - **Texte libre** en n'importe quelle langue — converti automatiquement en
   français
 - **Photo / OCR** — envoyez la photo d'une page de livre de cuisine
-  (interface web uniquement pour l'instant)
+  ou d'une fiche manuscrite, depuis le site ou l'appli Android
 - **Plusieurs liens d'un coup** (reels enregistrés, favoris…) : collés en
   vrac, extraits l'un après l'autre, sans réimporter ceux déjà présents
 
@@ -150,7 +150,7 @@ perfectionniste — avec barre de progression individuelle.
 ![Ajouter](screenshots/android/add.png)
 
 > Extraction en tâche de fond avec polling du statut en temps réel.
-> (L'ajout par photo/OCR se fait via l'interface web.)
+> L'ajout depuis une photo est sur le même écran.
 
 ---
 

@@ -2,7 +2,6 @@ package com.popote.ui.components
 
 import com.popote.data.Ingredient
 import com.popote.data.Langue
-import java.text.Normalizer
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -80,40 +79,6 @@ fun ingredientAmount(i: Ingredient, scale: Double = 1.0): String =
     listOfNotNull(scaleQty(i.quantity, scale), i.unit)
         .filter { it.isNotBlank() }
         .joinToString(" ")
-
-// ── Ingrédients utilisés par une étape ───────────────────────────────────────
-
-// Mots qui ne désignent pas l'ingrédient lui-même (« gros sel », « farine de blé »).
-private val NOT_INGREDIENT = setOf(
-    "de", "du", "des", "la", "le", "les", "au", "aux", "en", "et", "ou", "un", "une", "pour", "avec", "sans",
-    "gros", "grosse", "grosses", "petit", "petite", "petits", "petites", "bien", "tres", "frais", "fraiche",
-    "fraiches", "fin", "fine", "fines", "demi", "entier", "entiere", "the", "and", "of", "fresh",
-)
-
-private fun fold(s: String): String =
-    Normalizer.normalize(s.lowercase().replace("œ", "oe").replace("æ", "ae"), Normalizer.Form.NFD)
-        .replace(Regex("""\p{Mn}+"""), "")
-
-private fun words(s: String): List<String> =
-    Regex("""[a-z0-9]+""").findAll(fold(s)).map { it.value }.toList()
-
-/** Mot ramené au singulier (« œufs » → « oeuf ») ; appliqué des deux côtés. */
-private fun stem(w: String): String =
-    if (w.length > 3 && (w.endsWith("s") || w.endsWith("x")) && !w.endsWith("ss")) w.dropLast(1) else w
-
-/** Mot principal du nom de l'ingrédient (« huile d'olive » → « huile »). */
-private fun headWord(name: String): String? =
-    words(name).firstOrNull { it.length >= 2 && it !in NOT_INGREDIENT && it.any(Char::isLetter) }?.let(::stem)
-
-/**
- * Ingrédients cités dans le texte d'une étape, dans l'ordre de la liste :
- * le mode cuisine affiche leurs quantités sous l'étape, que les recettes ne
- * répètent presque jamais (« ajouter la farine »).
- */
-fun ingredientsForStep(step: String, ingredients: List<Ingredient>): List<Ingredient> {
-    val inStep = words(step).map(::stem).toSet()
-    return ingredients.filter { ing -> headWord(ing.name)?.let { it in inStep } == true }
-}
 
 // ── Parties d'une recette (« Pâte », « Garniture ») ─────────────────────────
 

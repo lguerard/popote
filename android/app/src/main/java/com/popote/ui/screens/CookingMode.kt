@@ -37,6 +37,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -50,10 +52,11 @@ import com.popote.data.Recipe
 import com.popote.ui.components.Stars
 import com.popote.ui.components.formatSeconds
 import com.popote.ui.components.ingredientAmount
-import com.popote.ui.components.ingredientsForStep
+import com.popote.ui.components.ingredientsParEtape
 import com.popote.ui.components.sectionStart
 import com.popote.ui.components.RecipePartTitle
 import com.popote.ui.components.parseStepSeconds
+import java.io.Serializable
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -65,7 +68,7 @@ private data class CookTimer(
     val endsAt: Long?,      // null = en pause
     val remaining: Int,     // secondes restantes quand en pause
     val done: Boolean = false,
-) {
+) : Serializable {
     fun remainingAt(now: Long): Int =
         if (endsAt != null) (((endsAt - now) + 999) / 1000).toInt().coerceAtLeast(0) else remaining
 }
@@ -95,21 +98,23 @@ fun CookingModeOverlay(
     // Page 0 = « mise en place » (tous les ingrédients et leurs quantités),
     // puis une page par étape.
     val offset = if (ingredients.isNotEmpty()) 1 else 0
-    var page by remember { mutableIntStateOf(0) }
-    val ready = remember { mutableStateListOf<Int>() }
-    var showAllIngredients by remember { mutableStateOf(false) }
-    var finished by remember { mutableStateOf(false) }
-    var finalRating by remember { mutableStateOf<Int?>(null) }
-    val timers = remember { mutableStateListOf<CookTimer>() }
+    // rememberSaveable : tourner le téléphone ne ramène pas à la mise en place.
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    val ready = rememberSaveable(saver = listSaver({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf<Int>() }
+    var showAllIngredients by rememberSaveable { mutableStateOf(false) }
+    var finished by rememberSaveable { mutableStateOf(false) }
+    var finalRating by rememberSaveable { mutableStateOf<Int?>(null) }
+    val timers = rememberSaveable(saver = listSaver({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf<CookTimer>() }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var nextId by remember { mutableLongStateOf(1L) }
+    var nextId by rememberSaveable { mutableLongStateOf(1L) }
 
     val steps = recipe.steps
     val pageCount = steps.size + offset
     val stepIdx = page - offset
     val step = steps.getOrNull(stepIdx)
     val stepSeconds = step?.let { parseStepSeconds(it.text) }
-    val stepIngredients = step?.let { ingredientsForStep(it.text, ingredients) }.orEmpty()
+    val parEtape = remember(recipe) { ingredientsParEtape(ingredients, steps) }
+    val stepIngredients = parEtape.getOrNull(stepIdx).orEmpty().map { ingredients[it] }
     val servings = recipe.servings?.let { (it * scale).roundToInt() }
     fun toggleReady(i: Int) { if (i in ready) ready.remove(i) else ready.add(i) }
 

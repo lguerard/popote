@@ -44,6 +44,8 @@ android {
         compose = true
         buildConfig = true
     }
+    // Écrans et services essayés par les tests, sans téléphone (Robolectric).
+    testOptions.unitTests.isIncludeAndroidResources = true
 }
 
 dependencies {
@@ -65,5 +67,9 @@ dependencies {
     implementation(libs.datastore.preferences)
     implementation(libs.coroutines.android)
     debugImplementation(libs.androidx.ui.tooling)
+    debugImplementation(libs.androidx.ui.test.manifest)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.ui.test.junit4)
 }
