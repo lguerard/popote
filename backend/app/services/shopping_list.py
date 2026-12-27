@@ -11,14 +11,20 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models.shopping import ShoppingItem
+from ..models.user import User
 from . import grocery
 
 
-def aisle_rank(aisle: str) -> int:
-    try:
-        return grocery.AISLES.index(aisle)
-    except ValueError:
-        return len(grocery.AISLES)
+def full_order(order: list | None) -> list[str]:
+    """Tous les rayons, dans l'ordre choisi ; un rayon inconnu est ignoré, un
+    rayon oublié (ajouté depuis à la liste) reprend sa place à la fin."""
+    chosen = [a for a in dict.fromkeys(order or []) if a in grocery.AISLES]
+    return chosen + [a for a in grocery.AISLES if a not in chosen]
+
+
+async def aisle_order(db: AsyncSession, owner_id: uuid.UUID) -> list[str]:
+    """Les rayons dans l'ordre du magasin de ce compte."""
+    return full_order(await db.scalar(select(User.aisle_order).where(User.id == owner_id)))
 
 
 async def list_items(db: AsyncSession, owner_id: uuid.UUID) -> list[ShoppingItem]:
@@ -26,7 +32,8 @@ async def list_items(db: AsyncSession, owner_id: uuid.UUID) -> list[ShoppingItem
         select(ShoppingItem).where(ShoppingItem.owner_id == owner_id)
         .order_by(ShoppingItem.position, ShoppingItem.created_at)
     )).scalars().all()
-    return sorted(rows, key=lambda r: (aisle_rank(r.aisle), r.name.lower()))
+    rank = {aisle: i for i, aisle in enumerate(await aisle_order(db, owner_id))}
+    return sorted(rows, key=lambda r: (rank.get(r.aisle, len(rank)), r.name.lower()))
 
 
 async def last_position(db: AsyncSession, owner_id: uuid.UUID) -> int:

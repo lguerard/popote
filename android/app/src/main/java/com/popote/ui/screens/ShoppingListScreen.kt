@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,8 +19,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -130,6 +134,14 @@ class ShoppingListViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** L'ordre des rayons du magasin, enregistré à chaque flèche ; vide : l'ordre par défaut. */
+    fun orderAisles(order: List<String>) {
+        if (order.isNotEmpty()) _aisles.value = order
+        viewModelScope.launch {
+            try { apply(repo.orderAisles(order)) } catch (e: Exception) { _error.value = repo.describe(e); refresh() }
+        }
+    }
+
     /** Range les articles cochés au frigo et les retire de la liste. */
     fun toFridge() {
         viewModelScope.launch {
@@ -178,6 +190,7 @@ fun ShoppingListScreen(onBack: () -> Unit, vm: ShoppingListViewModel = viewModel
     var picking by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var newItem by remember { mutableStateOf("") }
+    var ordering by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { vm.keepInSync() }
 
@@ -185,6 +198,8 @@ fun ShoppingListScreen(onBack: () -> Unit, vm: ShoppingListViewModel = viewModel
         RecipePicker(vm = vm, hasItems = !entries.isNullOrEmpty(), onClose = { picking = false })
         return
     }
+
+    if (ordering && aisles.isNotEmpty()) AisleOrderDialog(aisles, vm::orderAisles, onDismiss = { ordering = false })
 
     Scaffold(
         topBar = {
@@ -201,6 +216,11 @@ fun ShoppingListScreen(onBack: () -> Unit, vm: ShoppingListViewModel = viewModel
                                 text = { Text(tr("Retirer les articles cochés")) },
                                 leadingIcon = { Icon(Icons.Default.DeleteSweep, null) },
                                 onClick = { menuOpen = false; vm.clear(onlyChecked = true) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("Ordre des rayons")) },
+                                leadingIcon = { Icon(Icons.Default.SwapVert, null) },
+                                onClick = { menuOpen = false; ordering = true },
                             )
                             DropdownMenuItem(
                                 text = { Text(tr("Vider la liste")) },
@@ -336,6 +356,34 @@ fun ShoppingListScreen(onBack: () -> Unit, vm: ShoppingListViewModel = viewModel
             }
         }
     }
+}
+
+@Composable
+internal fun AisleOrderDialog(aisles: List<String>, onOrder: (List<String>) -> Unit, onDismiss: () -> Unit) {
+    fun move(from: Int, to: Int) = onOrder(aisles.toMutableList().apply { add(to, removeAt(from)) })
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("Ordre des rayons")) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(tr("Rangez les rayons dans l'ordre de votre magasin : la liste suivra, aussi pour le lien du foyer."),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                aisles.forEachIndexed { i, aisle ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${AISLE_EMOJI[aisle] ?: "🛍️"} ${tr(aisle)}", Modifier.weight(1f))
+                        IconButton(onClick = { move(i, i - 1) }, enabled = i > 0) {
+                            Icon(Icons.Default.KeyboardArrowUp, tr("Monter {0}", tr(aisle)))
+                        }
+                        IconButton(onClick = { move(i, i + 1) }, enabled = i < aisles.lastIndex) {
+                            Icon(Icons.Default.KeyboardArrowDown, tr("Descendre {0}", tr(aisle)))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Terminé")) } },
+        dismissButton = { TextButton(onClick = { onOrder(emptyList()) }) { Text(tr("Ordre par défaut")) } },
+    )
 }
 
 /** Couleurs des bandeaux de rayon, tirées du thème, en alternance. */

@@ -115,6 +115,9 @@ data class GenerateShoppingRequest(
     val assume_staples: Boolean = true,
 )
 
+/** Rayons dans l'ordre du magasin ; vide : l'ordre par défaut. */
+data class AislesRequest(val aisles: List<String>)
+
 data class ShoppingItemCreate(val name: String)
 
 // ── Frigo ─────────────────────────────────────────────────────────────────────

@@ -330,6 +330,7 @@ class RecipeRepository(private val context: Context) {
     suspend fun deleteShoppingItem(id: String) = api().deleteShoppingItem(id)
     suspend fun clearShopping(onlyChecked: Boolean) = api().clearShoppingItems(onlyChecked)
     suspend fun checkedToPantry(): ShoppingListResponse = api().checkedToPantry()
+    suspend fun orderAisles(aisles: List<String>): ShoppingListResponse = api().orderAisles(AislesRequest(aisles))
     suspend fun shareShoppingList(): ShoppingListResponse = api().shareShoppingList()
     suspend fun unshareShoppingList(): ShoppingListResponse = api().unshareShoppingList()
 

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   getRecipes, getShoppingItems, generateShoppingItems, addShoppingItem, updateShoppingItem,
-  deleteShoppingItem, clearShoppingItems, checkedToPantry, shareShoppingList, unshareShoppingList,
+  deleteShoppingItem, clearShoppingItems, checkedToPantry, orderAisles, shareShoppingList, unshareShoppingList,
 } from '../api'
 import LienPartage from '../components/LienPartage'
 import { useAuth } from '../auth'
@@ -108,6 +108,7 @@ export default function ListeCourses() {
   const [choix, setChoix] = useState(null)
   const [nouveau, setNouveau] = useState('')
   const [partage, setPartage] = useState(false)
+  const [rayons, setRayons] = useState(false)
 
   // Rafraîchie toutes les 5 s : ce qui est coché sur un autre appareil (ou
   // via le lien partagé) apparaît sans recharger.
@@ -154,6 +155,7 @@ export default function ListeCourses() {
         <h1 className="text-2xl font-bold text-gray-900">{t('courses.title')}</h1>
         <div className="flex gap-2 flex-wrap">
           <button onClick={() => setPartage(p => !p)} className="px-3 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg">{t('courses.household')}</button>
+          <button onClick={() => setRayons(r => !r)} aria-expanded={rayons} className="px-3 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg">{t('courses.aisles')}</button>
           <button onClick={() => window.print()} className="px-3 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg">🖨️</button>
           <button onClick={() => setChoix(true)} className="px-3 py-2 text-sm bg-orange-100 text-orange-700 hover:bg-orange-200 rounded-lg">{t('courses.addRecipes')}</button>
         </div>
@@ -178,6 +180,8 @@ export default function ListeCourses() {
         </div>
       )}
 
+      {rayons && <OrdreRayons aisles={aisles} onChange={setList} onClose={() => setRayons(false)} />}
+
       <form onSubmit={e => { e.preventDefault(); if (nouveau.trim()) add.mutate() }} className="flex gap-2 mb-6 print:hidden">
         <input value={nouveau} onChange={e => setNouveau(e.target.value)} placeholder={t('courses.addPlaceholder')}
           className="flex-1 px-4 py-2 rounded-xl border border-gray-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-orange-400" />
@@ -188,6 +192,41 @@ export default function ListeCourses() {
         ? <div className="animate-pulse text-gray-400 py-12 text-center">{t('common.loading')}</div>
         : <ListeParRayon items={items} aisles={aisles} onToggle={toggle} onDelete={remove} />}
     </div>
+  )
+}
+
+// L'ordre des rayons du magasin : chaque flèche est enregistrée aussitôt.
+export function OrdreRayons({ aisles, onChange, onClose }) {
+  const { t } = useAuth()
+  const [ordre, setOrdre] = useState(aisles)
+  const envoi = useMutation({ mutationFn: orderAisles, onSuccess: (list) => { setOrdre(list.aisles); onChange(list) }, onError: () => setOrdre(aisles) })
+  const changer = (next) => { setOrdre(next); envoi.mutate(next) }
+  const deplacer = (i, de) => {
+    const next = [...ordre]
+    next.splice(i + de, 0, ...next.splice(i, 1))
+    changer(next)
+  }
+  return (
+    <section aria-label={t('courses.aisles')} className="mb-5 p-4 bg-white rounded-xl border border-gray-100 print:hidden">
+      <p className="text-sm text-gray-600 mb-3">{t('courses.aislesHint')}</p>
+      {envoi.isError && <p className="text-sm text-red-600 mb-3">{t('courses.aislesError')}</p>}
+      <ol className="divide-y divide-gray-100">
+        {ordre.map((aisle, i) => {
+          const nom = AISLE_LABELS[aisle] ? t(AISLE_LABELS[aisle]) : aisle
+          return (
+            <li key={aisle} className="flex items-center gap-2">
+              <span className="flex-1 min-w-0">{AISLE_EMOJI[aisle] || '🛍️'} {nom}</span>
+              <button onClick={() => deplacer(i, -1)} disabled={i === 0 || envoi.isPending} aria-label={t('courses.moveUp', { name: nom })} className="w-11 h-11 rounded-lg hover:bg-gray-100 disabled:opacity-30">↑</button>
+              <button onClick={() => deplacer(i, 1)} disabled={i === ordre.length - 1 || envoi.isPending} aria-label={t('courses.moveDown', { name: nom })} className="w-11 h-11 rounded-lg hover:bg-gray-100 disabled:opacity-30">↓</button>
+            </li>
+          )
+        })}
+      </ol>
+      <div className="flex justify-between gap-2 mt-3">
+        <button onClick={() => envoi.mutate([])} disabled={envoi.isPending} className="px-3 py-2 text-sm text-gray-600 hover:underline">{t('courses.defaultOrder')}</button>
+        <button onClick={onClose} className="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg">{t('courses.done')}</button>
+      </div>
+    </section>
   )
 }
 

@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime, timezone
 from sqlalchemy import Boolean, String, DateTime
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from ..database import Base
 
@@ -52,6 +52,9 @@ class User(Base):
     # Langue de l'interface web ("fr" ou "en"). Portee par le compte plutot
     # que par le navigateur pour suivre la personne d'un appareil a l'autre.
     language: Mapped[str] = mapped_column(String(5), nullable=False, default="fr")
+    # Rayons dans l'ordre du magasin de ce compte (services/shopping_list.py) ;
+    # vide : l'ordre par defaut.
+    aisle_order: Mapped[list | None] = mapped_column(JSONB)
     # Jeton de lecture pour une autre appli (NutriTrace, via l'API au format
     # Mealie : voir api/integrations.py). Seule son empreinte SHA-256 est
     # gardee : une fuite de la base ne donne pas le jeton. Les 4 derniers

@@ -165,6 +165,9 @@ interface PopoteApi {
     @POST("api/shopping/items/to-pantry")
     suspend fun checkedToPantry(): ShoppingListResponse
 
+    @PUT("api/shopping/aisles")
+    suspend fun orderAisles(@Body body: AislesRequest): ShoppingListResponse
+
     @POST("api/shopping/share")
     suspend fun shareShoppingList(): ShoppingListResponse
 

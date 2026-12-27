@@ -74,6 +74,8 @@ _MIGRATIONS = (
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS api_token_created_at TIMESTAMPTZ",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS api_token_used_at TIMESTAMPTZ",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_api_token_hash ON users (api_token_hash)",
+    # Rayons dans l'ordre du magasin de chaque compte.
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS aisle_order JSONB",
     # Un serveur sans aucun administrateur ne peut plus valider personne :
     # le compte le plus ancien le devient. Sans effet des qu'il en existe un.
     "UPDATE users SET is_admin = true WHERE id = ("
