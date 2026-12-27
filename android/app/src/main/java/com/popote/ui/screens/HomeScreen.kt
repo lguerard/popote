@@ -158,6 +158,9 @@ fun HomeScreen(
 
     Scaffold { padding ->
         val haut = padding.calculateTopPadding()
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Sur un petit écran, les boutons du décor restent au-dessus de la navigation.
+        val hauteur = (584.dp + haut).coerceAtMost(maxHeight - padding.calculateBottomPadding() + 8.dp).coerceAtLeast(440.dp + haut)
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = { vm.load(pullToRefresh = true); shown?.let(vm::loadDashboard) },
@@ -209,6 +212,7 @@ fun HomeScreen(
                     if (!decor) entete(Modifier) else TonightHero(
                         dashboard = dashboard,
                         haut = haut,
+                        hauteur = hauteur,
                         entete = entete,
                         onOpen = onRecipeClick,
                         onCook = onCook,
@@ -324,6 +328,7 @@ fun HomeScreen(
         }
         // Une fois le décor passé, l'heure et la batterie restent lisibles.
         if (decor && !surDecor) Box(Modifier.fillMaxWidth().height(haut).background(cs.background.copy(alpha = 0.94f)))
+        }
     }
 
     // Mêmes réglages que dans Paramètres, mais l'accueil reste visible
@@ -382,6 +387,7 @@ private fun IconesBarreEtat(claires: Boolean) {
 private fun TonightHero(
     dashboard: Dashboard,
     haut: Dp,
+    hauteur: Dp,
     entete: @Composable (Modifier) -> Unit,
     onOpen: (String) -> Unit,
     onCook: (String, Int) -> Unit,
@@ -396,7 +402,7 @@ private fun TonightHero(
     }
     val deco = couleursCuisine(lumiereA(0f).fond)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.bordABord(16.dp).height(584.dp + haut)) {
+        Box(Modifier.bordABord(16.dp).height(hauteur)) {
             Cuisine(
                 etagere, feu = if (recipe != null) 0.6f else 0f, vapeur = if (recipe != null) 0.3f else 0f, avancement = 0f,
                 fondu = MaterialTheme.colorScheme.background,
@@ -420,8 +426,12 @@ private fun TonightHero(
                         )
                         Text(
                             recipe?.title ?: tr("Rien de prévu pour l'instant"), Modifier.widthIn(max = 560.dp),
-                            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 36.sp, lineHeight = 40.sp),
-                            fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.headlineLarge.let {
+                                // Deux lignes au plus : au-delà, le titre couvrirait l'étagère.
+                                val serre = hauteur < 584.dp || (recipe?.title?.length ?: 0) > 36
+                                if (serre) it.copy(fontSize = 29.sp, lineHeight = 33.sp) else it.copy(fontSize = 36.sp, lineHeight = 40.sp)
+                            },
+                            fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             if (recipe == null) tr("Choisis une recette dans le planning, ou demande une idée avec ce qu'il te reste.")

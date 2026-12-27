@@ -142,7 +142,9 @@ fun CookingModeOverlay(
         // Place gardée sous le texte pour la casserole et l'étagère ; sur un
         // petit écran, ou devant la liste de mise en place, le décor s'efface.
         val decorVisible = stepIdx >= 0 && maxHeight >= 640.dp
-        val place = if (!decorVisible) 0.dp else if (maxHeight >= 780.dp) 256.dp else 188.dp
+        // Une étape longue passe devant l'étagère : son minuteur reste visible.
+        val longue = (steps.getOrNull(stepIdx)?.text?.length ?: 0) > 130
+        val place = if (!decorVisible) 0.dp else if (maxHeight >= 780.dp && !longue) 256.dp else 172.dp
         val presence by animateFloatAsState(if (decorVisible) 1f else 0.22f, tween(600), label = "décor")
         Cuisine(
             etagere.map { (ing, etape) -> SurEtagere(ing.name, etape!! <= stepIdx) },

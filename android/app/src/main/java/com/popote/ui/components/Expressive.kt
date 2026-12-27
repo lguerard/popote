@@ -151,10 +151,12 @@ data class NavItem(val route: String, val label: String, val icon: ImageVector)
 @Composable
 fun FloatingNavBar(items: List<NavItem>, selected: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
-    Box(
+    BoxWithConstraints(
         modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
+        // Sur un écran étroit, le dernier bouton serait écrasé.
+        val marge = if (maxWidth < 350.dp) 10.dp else 14.dp
         Surface(shape = CircleShape, color = cs.inverseSurface, shadowElevation = 6.dp) {
             Row(
                 Modifier.padding(6.dp).selectableGroup(),
@@ -172,7 +174,7 @@ fun FloatingNavBar(items: List<NavItem>, selected: String?, onSelect: (String) -
                             .background(bg)
                             .selectable(selected = on, onClick = { onSelect(item.route) }, role = Role.Tab)
                             .animateContentSize()
-                            .padding(horizontal = if (on) 16.dp else 14.dp),
+                            .padding(horizontal = if (on) marge + 2.dp else marge),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
