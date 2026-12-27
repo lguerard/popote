@@ -60,6 +60,8 @@ brut, ou photo — accompagnée d'une application Android native.
   ingrédients tombent dans la casserole au fil des étapes
 - Repas complet : deux recettes prêtes en même temps ; Popote calcule quand
   commencer chacune et les cuisine côte à côte, avec les mêmes minuteurs
+- Commandes vocales en cuisine, sur Android comme sur le site : « suivant »,
+  « précédent », « relis », « minuteur », « ingrédients »
 - Widgets Android : le prochain repas prévu avec un bouton « Cuisiner », et la
   liste de courses à cocher depuis l'écran d'accueil
 - Appli Android : thème clair, sombre ou celui du téléphone ; couleurs Material You

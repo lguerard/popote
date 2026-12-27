@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.UnfoldMore
@@ -59,7 +60,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.popote.data.Commande
+import com.popote.data.Ecoute
 import com.popote.data.Ingredient
+import com.popote.data.commandeDe
 import com.popote.data.Minuteurs
 import com.popote.data.Notifications
 import com.popote.data.ReglagesCuisine
@@ -86,6 +90,8 @@ fun CookingModeOverlay(
     onSansNote: () -> Unit = onExit,
     // Repas complet : de quoi passer d'une recette à l'autre.
     onglets: @Composable () -> Unit = {},
+    // Micro ouvert ; partagé par les recettes d'un repas complet.
+    mainsLibres: MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },
 ) {
     val context = LocalContext.current
     val ingredients = recipe.ingredients
@@ -124,6 +130,7 @@ fun CookingModeOverlay(
     }
 
     val autoriser = autorisationNotifications()
+    val vocal = remember { Ecoute.disponible(context) }
     fun startTimer(label: String, seconds: Int) {
         autoriser()
         Minuteurs.lancer(context, recipe.id, recipe.title, label, seconds)
@@ -161,6 +168,45 @@ fun CookingModeOverlay(
             voix.dire(timers.filter { it.fini }.joinToString(" ") { it.annonce() })
             delay(8000)
         }
+    }
+    // Mains libres : les commandes du site, à la voix.
+    var ecoute by mainsLibres
+    var entendu by remember { mutableStateOf("") }
+    var panneMicro by remember { mutableStateOf<String?>(null) }
+    val parVoix by rememberUpdatedState { texte: String ->
+        entendu = texte
+        when (commandeDe(texte)) {
+            Commande.SUIVANT -> suivant()
+            Commande.PRECEDENT -> precedent()
+            Commande.RELIRE -> if (lecture) lire(tout = true) else { lecture = true; reglages.lecture = true }
+            Commande.MINUTEUR -> if (stepSeconds != null) {
+                startTimer(tr("Étape {0}", stepIdx + 1), stepSeconds)
+                voix?.dire(tr("Minuteur lancé"))
+            } else voix?.dire(tr("Pas de durée dans cette étape"))
+            Commande.INGREDIENTS -> {
+                showAllIngredients = true
+                voix?.dire(ingredients.joinToString(", ") { "${ingredientAmount(it, scale)} ${it.name}".trim() })
+            }
+            Commande.FINI -> finished = true
+            null -> {}
+        }
+    }
+    val parle by rememberUpdatedState { voix?.parle == true }
+    LifecycleResumeEffect(ecoute) {
+        val micro = if (ecoute) Ecoute(context, { parle() }, { parVoix(it) }) {
+            ecoute = false
+            panneMicro = tr("La reconnaissance vocale du téléphone ne répond pas.")
+        } else null
+        micro?.demarrer()
+        onPauseOrDispose { micro?.fermer() }
+    }
+    fun ouvrirMicro() {
+        entendu = ""; panneMicro = null; ecoute = true
+        // Comme sur le site : mains libres, chaque étape est aussi lue.
+        if (!lecture) { lecture = true; reglages.lecture = true }
+    }
+    val demandeMicro = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { oui ->
+        if (oui) ouvrirMicro() else panneMicro = tr("Autorise le micro dans les réglages du téléphone pour les commandes vocales.")
     }
     DisposableEffect(touches, page, last) {
         val action: (Boolean) -> Unit = { plus -> if (plus) suivant() else precedent() }
@@ -278,9 +324,21 @@ fun CookingModeOverlay(
                     }
                 }
                 Outil(tr("Minuteur"), Icons.Default.Add) { nouveauMinuteur = true }
+                if (vocal) Outil(tr("Mains libres"), Icons.Default.Mic, actif = ecoute) {
+                    when {
+                        ecoute -> ecoute = false
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> ouvrirMicro()
+                        else -> demandeMicro.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                }
                 Outil(tr("Lecture"), Icons.AutoMirrored.Filled.VolumeUp, actif = lecture) { lecture = !lecture; reglages.lecture = lecture }
                 if (lecture) Outil(tr("Relire"), Icons.Default.Replay) { lire(tout = true) }
                 Outil(tr("Touches volume"), Icons.Default.UnfoldMore, actif = touches) { touches = !touches; reglages.touches = touches }
+            }
+
+            (panneMicro ?: if (ecoute) tr("Dis « suivant », « précédent », « relis », « minuteur » ou « ingrédients »") +
+                (if (entendu.isNotEmpty()) tr(" · entendu : « {0} »", entendu) else "") else null)?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = hero.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
 
             if (stepIdx < 0) {
