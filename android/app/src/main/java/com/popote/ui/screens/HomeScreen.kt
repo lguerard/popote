@@ -53,6 +53,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.abs
 import androidx.compose.foundation.Image
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.SubcomposeAsyncImage
@@ -86,6 +89,9 @@ val CATEGORIES = listOf(
     CategoryItem("boisson", "Boisson", "🥤"),
     CategoryItem("sauce", "Sauce", "🫙"),
 )
+
+/** Boutons des repas d'aujourd'hui, sur le décor. */
+val REPAS_COURTS = mapOf("petit-déjeuner" to "Matin", "déjeuner" to "Midi", "snack" to "Goûter", "dîner" to "Soir")
 
 val HISTORY_FILTERS = listOf(
     "favorites" to "Favoris",
@@ -135,6 +141,7 @@ fun HomeScreen(
     val sort by vm.sort.collectAsState()
     val refreshing by vm.refreshing.collectAsState()
     val dashboard by vm.dashboard.collectAsState()
+    val repasChoisi by vm.repasChoisi.collectAsState()
     // null (rien d'affiché) seulement au tout premier lancement, le temps de
     // lire les réglages : sinon un bloc masqué apparaîtrait puis disparaîtrait.
     val shown by vm.blocks.collectAsState()
@@ -211,6 +218,8 @@ fun HomeScreen(
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     if (!decor) entete(Modifier) else TonightHero(
                         dashboard = dashboard,
+                        choisi = repasChoisi,
+                        onChoisir = { vm.repasChoisi.value = it },
                         haut = haut,
                         hauteur = hauteur,
                         entete = entete,
@@ -384,8 +393,10 @@ private fun IconesBarreEtat(claires: Boolean) {
  * ingrédients sur l'étagère, ou une invitation à en prévoir un.
  */
 @Composable
-private fun TonightHero(
+internal fun TonightHero(
     dashboard: Dashboard,
+    choisi: String?,
+    onChoisir: (String) -> Unit,
     haut: Dp,
     hauteur: Dp,
     entete: @Composable (Modifier) -> Unit,
@@ -394,7 +405,19 @@ private fun TonightHero(
     onPlan: () -> Unit,
     onIdea: () -> Unit,
 ) {
-    val recipe = dashboard.tonight?.affichee()
+    val rang = dashboard.repas.indexOfFirst { it.id == choisi }.takeIf { it >= 0 } ?: dashboard.prochain
+    val repas = dashboard.repas.getOrNull(rang)
+    val recipe = repas?.recette?.affichee()
+    // Balayer le décor passe d'un repas à l'autre, comme les boutons.
+    val glisse = remember { floatArrayOf(0f) }
+    val balayage = if (dashboard.repas.size < 2) Modifier else Modifier.pointerInput(dashboard.repas, rang) {
+        detectHorizontalDragGestures(
+            onDragStart = { glisse[0] = 0f },
+            onDragEnd = {
+                if (abs(glisse[0]) > 60.dp.toPx()) dashboard.repas.getOrNull(rang + if (glisse[0] < 0) 1 else -1)?.let { onChoisir(it.id) }
+            },
+        ) { _, dx -> glisse[0] += dx }
+    }
     val base = recipe?.servings?.takeIf { it > 0 }
     var servings by rememberSaveable(recipe?.id) { mutableIntStateOf(base ?: 0) }
     val etagere = remember(recipe) {
@@ -402,7 +425,7 @@ private fun TonightHero(
     }
     val deco = couleursCuisine(lumiereA(0f).fond)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.bordABord(16.dp).height(hauteur)) {
+        Box(Modifier.bordABord(16.dp).height(hauteur).then(balayage)) {
             Cuisine(
                 etagere, feu = if (recipe != null) 0.6f else 0f, vapeur = if (recipe != null) 0.3f else 0f, avancement = 0f,
                 fondu = MaterialTheme.colorScheme.background,
@@ -411,6 +434,20 @@ private fun TonightHero(
             CompositionLocalProvider(LocalContentColor provides deco.content) {
                 Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = haut + 4.dp, bottom = 16.dp)) {
                     entete(Modifier)
+                    if (dashboard.repas.size > 1) Row(Modifier.padding(vertical = 4.dp).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        dashboard.repas.forEachIndexed { i, r ->
+                            val memes = dashboard.repas.filter { it.type == r.type }
+                            Surface(
+                                selected = i == rang, onClick = { onChoisir(r.id) }, shape = CircleShape,
+                                color = if (i == rang) deco.content else deco.raised, contentColor = if (i == rang) deco.raised else deco.content,
+                            ) {
+                                // Deux plats au même repas : « Soir 1 », « Soir 2 ».
+                                Text(tr(REPAS_COURTS.getValue(r.type)) + if (memes.size > 1) " ${memes.indexOf(r) + 1}" else "",
+                                    Modifier.padding(horizontal = 18.dp, vertical = 9.dp), fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                     Column(
                         Modifier.fillMaxWidth().then(if (recipe != null) Modifier.clickable { onOpen(recipe.id) } else Modifier)
                             .padding(top = 4.dp),
@@ -419,7 +456,9 @@ private fun TonightHero(
                         Text(
                             when {
                                 recipe == null -> tr("Ce soir")
-                                dashboard.tonightMeal == "déjeuner" -> tr("Ce midi · déjeuner")
+                                repas?.type == "petit-déjeuner" -> tr("Ce matin · petit-déjeuner")
+                                repas?.type == "déjeuner" -> tr("Ce midi · déjeuner")
+                                repas?.type == "snack" -> tr("Aujourd'hui · goûter")
                                 else -> tr("Ce soir · dîner")
                             },
                             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = deco.muted,

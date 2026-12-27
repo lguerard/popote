@@ -1,0 +1,9 @@
+[
+{"nom": "rien de prévu", "heure": 12, "prevus": [], "onglets": ["dîner:non"], "choisi": 0},
+{"nom": "déjeuner et dîner, le matin", "heure": 11, "prevus": ["dîner", "déjeuner"], "onglets": ["déjeuner", "dîner"], "choisi": 0},
+{"nom": "déjeuner et dîner, l'après-midi", "heure": 14, "prevus": ["dîner", "déjeuner"], "onglets": ["déjeuner", "dîner"], "choisi": 1},
+{"nom": "petit-déjeuner avant 10 h", "heure": 8, "prevus": ["petit-déjeuner", "dîner"], "onglets": ["petit-déjeuner", "dîner"], "choisi": 0},
+{"nom": "le déjeuner passé reste accessible", "heure": 19, "prevus": ["déjeuner"], "onglets": ["déjeuner", "dîner:non"], "choisi": 1},
+{"nom": "le goûter se choisit, il ne s'impose pas", "heure": 12, "prevus": ["snack"], "onglets": ["snack", "dîner:non"], "choisi": 1},
+{"nom": "deux plats au dîner", "heure": 20, "prevus": ["dîner", "dîner"], "onglets": ["dîner", "dîner"], "choisi": 0}
+]

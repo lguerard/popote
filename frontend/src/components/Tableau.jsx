@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { getMealPlans, getRecipe, getShoppingItems } from '../api'
 import { useAssistant } from '../assistant/Assistant'
 import { useAuth } from '../auth'
 import { libelleCategorie } from '../i18n'
+import { repasDuJour } from '../repasDuJour'
 import { largeurs } from '../accueilBlocs'
 import { libelle, premiereEtape } from '../ingredients'
 import { avecEchelle } from '../quantites'
@@ -40,10 +41,19 @@ export default function Tableau({ affiches, outils }) {
   })
   const { data: shopping } = useQuery({ queryKey: ['shopping-items'], queryFn: getShoppingItems, enabled: affiches.has('courses') })
 
-  // Avant 14 h, le déjeuner d'abord ; ensuite le dîner.
-  const todays = plans.filter(p => p.date === from)
-  const order = today.getHours() < 14 ? ['déjeuner', 'dîner'] : ['dîner']
-  const plan = order.map(m => todays.find(p => p.meal_type === m)).find(Boolean)
+  // Le prochain repas du jour, ou celui choisi avec les boutons (ou un balayage).
+  const { repas, choisi } = repasDuJour(plans.filter(p => p.date === from), today.getHours())
+  const [demande, setDemande] = useState(null)
+  const cle = (r) => r.plan?.id || 'libre'
+  const rang = repas.some(r => cle(r) === demande) ? repas.findIndex(r => cle(r) === demande) : choisi
+  const { type, plan } = repas[rang]
+  const montrer = (i) => repas[i] && setDemande(cle(repas[i]))
+  const doigt = useRef(null)
+  // Deux plats au même repas : « Soir 1 », « Soir 2 ».
+  const nomCourt = (r, i) => {
+    const memes = repas.filter(x => x.type === r.type)
+    return t(`tableau.meal.${r.type}`) + (memes.length > 1 ? ` ${repas.slice(0, i + 1).filter(x => x.type === r.type).length}` : '')
+  }
   const { data: brute } = useQuery({
     queryKey: ['recipe', plan?.recipe_id],
     queryFn: () => getRecipe(plan.recipe_id),
@@ -87,14 +97,27 @@ export default function Tableau({ affiches, outils }) {
   return (
     <>
       {affiches.has('soir') && (
-        <section aria-label={t('tableau.plannedMeal')} className="heros">
+        <section aria-label={t('tableau.plannedMeal')} className={`heros ${repas.length > 1 ? 'heros-choix' : ''}`}
+          onTouchStart={e => { doigt.current = [e.touches[0].clientX, e.touches[0].clientY] }}
+          onTouchEnd={e => {
+            const dx = e.changedTouches[0].clientX - doigt.current[0], dy = e.changedTouches[0].clientY - doigt.current[1]
+            if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) montrer(rang + (dx < 0 ? 1 : -1))
+          }}>
           <Cuisine ingredients={etagere} feu={plan ? 0.6 : 0} vapeur={plan ? 0.3 : 0} />
           <div className="relative z-10 h-full max-w-7xl mx-auto px-4 pt-20 lg:pt-28 pb-6 flex flex-col">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="font-semibold text-gray-600">
-                  {plan && plan.meal_type === 'déjeuner' ? t('tableau.lunchBadge') : plan ? t('tableau.dinnerBadge') : t('tableau.tonight')}
-                </p>
+                {repas.length > 1 && (
+                  <div role="group" aria-label={t('tableau.todaysMeals')} className="flex flex-wrap gap-2 mb-3">
+                    {repas.map((r, i) => (
+                      <button key={cle(r)} onClick={() => montrer(i)} aria-pressed={i === rang}
+                        className={`h-11 px-5 rounded-full font-semibold ${i === rang ? 'bg-ink text-nuit' : 'glass'}`}>
+                        {nomCourt(r, i)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <p className="font-semibold text-gray-600">{plan ? t(`tableau.badge.${type}`) : t('tableau.tonight')}</p>
                 <h1 className="mt-1 font-display text-4xl font-semibold max-w-[16em] line-clamp-3">
                   {plan ? recipe?.title || plan.recipe_title : planEnCours ? '…' : t('tableau.nothingPlanned')}
                 </h1>
