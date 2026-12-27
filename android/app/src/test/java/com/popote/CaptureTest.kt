@@ -51,6 +51,7 @@ abstract class CaptureTest {
                 it[SERVER_URL_KEY] = server.url("/").toString().trimEnd('/'); it[TOKEN_KEY] = "t"; it[LANGUE_KEY] = "fr"
             }
         }
+        still()
         val c = Robolectric.buildActivity(MainActivity::class.java).setup()
         settle(300); bars(c.get())
         settle(5000)
