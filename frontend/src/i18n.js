@@ -177,6 +177,9 @@ const fr = {
     unknownError: 'Erreur inconnue',
   },
   tableau: {
+    portions: 'Portions',
+    lessServings: 'Une portion de moins',
+    moreServings: 'Une portion de plus',
     day0: 'Dim',
     day1: 'Lun',
     day2: 'Mar',
@@ -465,6 +468,11 @@ const fr = {
     generateMany: 'Générer la liste ({n} recettes)',
   },
   cuisine: {
+    miseEnPlace: 'Mise en place',
+    tickHint: 'Coche au fur et à mesure.',
+    servingsOne: 'Pour {n} portion',
+    servingsMany: 'Pour {n} portions',
+    letsGo: "C'est parti",
     step: 'Étape {n}',
     timerReady: "{label} : c'est prêt !",
     timerStarted: 'Minuteur lancé',
@@ -864,6 +872,9 @@ const en = {
     unknownError: 'Unknown error',
   },
   tableau: {
+    portions: 'Servings',
+    lessServings: 'One serving less',
+    moreServings: 'One serving more',
     day0: 'Sun',
     day1: 'Mon',
     day2: 'Tue',
@@ -1152,6 +1163,11 @@ const en = {
     generateMany: 'Generate list ({n} recipes)',
   },
   cuisine: {
+    miseEnPlace: 'Get ready',
+    tickHint: 'Tick as you go.',
+    servingsOne: 'For {n} serving',
+    servingsMany: 'For {n} servings',
+    letsGo: "Let's go",
     step: 'Step {n}',
     timerReady: '{label}: ready!',
     timerStarted: 'Timer started',

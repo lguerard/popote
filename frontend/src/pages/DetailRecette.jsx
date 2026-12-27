@@ -1,5 +1,5 @@
 import { Fragment, useState, useEffect } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   getRecipe, deleteRecipe, toggleFavorite, updateRecipe, analyzeNutrition, patchRecipe,
@@ -15,6 +15,7 @@ import ExportMfp from '../components/ExportMfp'
 import { BoutonAssistant } from '../assistant/Assistant'
 import { sectionStart, SectionTitle } from '../components/Sections'
 import { useAuth } from '../auth'
+import { avecEchelle, formatScale, lireEchelle, parseFraction, scaleQty } from '../quantites'
 import { libelleCategorie } from '../i18n'
 import { contenuAffiche, DELAI_RELECTURE_TRADUCTION } from '../contenuRecette'
 
@@ -26,45 +27,15 @@ const SOURCE_LABELS = { video: 'detail.source.video', web: 'detail.source.web', 
 
 const SCALE_PRESETS = [{ label: '½×', value: 0.5 }, { label: '1×', value: 1 }, { label: '2×', value: 2 }, { label: '3×', value: 3 }]
 
-function parseFraction(str) {
-  if (!str) return null
-  const frac = str.match(/^(\d+)\s*\/\s*(\d+)$/)
-  if (frac) return +frac[1] / +frac[2]
-  const mixed = str.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/)
-  if (mixed) return +mixed[1] + +mixed[2] / +mixed[3]
-  const n = parseFloat(str.replace(',', '.'))
-  return isNaN(n) ? null : n
-}
-
-function formatQty(num) {
-  if (num === null || isNaN(num)) return null
-  // « 416 2/3 g » ne se pèse pas : arrondi à l'unité, ou au demi pour 10-50.
-  if (num >= 50) return String(Math.round(num))
-  if (num >= 10) return String(Math.round(num * 2) / 2)
-  const whole = Math.floor(num), frac = num - whole
-  if (frac < 0.04) return whole > 0 ? String(whole) : null
-  for (const [n, d] of [[1,4],[1,3],[1,2],[2,3],[3,4]]) {
-    if (Math.abs(frac - n/d) < 0.06) return whole > 0 ? `${whole} ${n}/${d}` : `${n}/${d}`
-  }
-  const r = Math.round(num * 10) / 10
-  return r % 1 === 0 ? String(Math.round(r)) : String(r)
-}
-
-const formatScale = (s) => `×${String(Math.round(s * 100) / 100).replace('.', ',')}`
-
-function scaleQty(q, scale) {
-  const n = parseFraction(q)
-  return n === null ? q : (formatQty(n * scale) ?? q)
-}
-
 export default function DetailRecette() {
   const { t, lang } = useAuth()
   const { id } = useParams()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [scale, setScale] = useState(1)
-  const [customScale, setCustomScale] = useState('')
+  const [params] = useSearchParams()
+  const [scale, setScale] = useState(() => lireEchelle(params))
+  const [customScale, setCustomScale] = useState(() => (scale === 1 ? '' : String(Math.round(scale * 100) / 100)))
   const [ajuste, setAjuste] = useState(null) // index de l'ingrédient dont on saisit la quantité
   // 200 g de chocolat au lieu de 120 → toute la recette × 1,67.
   const ajusterIngredient = (ing, valeur) => {
@@ -170,7 +141,7 @@ export default function DetailRecette() {
           </div>
         </div>
         <div className="flex gap-2 flex-wrap">
-          <Link to={`/recettes/${id}/cuisine`} className="inline-flex items-center min-h-11 px-3 py-2 text-sm bg-orange-600 text-cta-ink hover:bg-orange-700 rounded-lg transition-colors">
+          <Link to={avecEchelle(`/recettes/${id}/cuisine`, scale)} className="inline-flex items-center min-h-11 px-3 py-2 text-sm bg-orange-600 text-cta-ink hover:bg-orange-700 rounded-lg transition-colors">
             {t('detail.cook')}
           </Link>
           <BoutonAssistant recipe={vue} />

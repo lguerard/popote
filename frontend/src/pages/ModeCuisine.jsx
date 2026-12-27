@@ -1,5 +1,5 @@
 import { Fragment, useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import { useParams, Link, useNavigate } from 'react-router-dom'
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRecipe, trackCookingMode, markCooked } from '../api'
 import { parseStepTime, formatTime } from '../components/Timer'
@@ -7,6 +7,7 @@ import { sectionStart, SectionTitle } from '../components/Sections'
 import Etoiles from '../components/Etoiles'
 import Cuisine from '../components/Cuisine'
 import { ingredientsParEtape, libelle, premiereEtape } from '../ingredients'
+import { avecEchelle, lireEchelle } from '../quantites'
 import { useAuth } from '../auth'
 import { contenuAffiche, DELAI_RELECTURE_TRADUCTION } from '../contenuRecette'
 
@@ -125,13 +126,37 @@ function useMinuteurs() {
   return { timers, ajouter, basculer, retirer, restant }
 }
 
+// Tous les ingrédients aux portions voulues, à cocher pendant qu'on les sort.
+function ListeIngredients({ ingredients, scale, prets, onToggle, className = '' }) {
+  return (
+    <ul className={className}>
+      {ingredients.map((ing, i) => (
+        <Fragment key={i}>
+          {sectionStart(ingredients, i) && <SectionTitle className="pt-4 pb-1">{ing.section}</SectionTitle>}
+          <li className="border-t border-white/10">
+            <label className={`flex items-center gap-4 min-h-12 py-2 cursor-pointer ${prets.has(i) ? 'opacity-50 line-through' : ''}`}>
+              <input type="checkbox" checked={prets.has(i)} onChange={() => onToggle(i)} className="w-6 h-6 flex-shrink-0 accent-orange-500" />
+              <span>{libelle(ing, scale)}{ing.notes && <span className="text-gray-600"> ({ing.notes})</span>}</span>
+            </label>
+          </li>
+        </Fragment>
+      ))}
+    </ul>
+  )
+}
+
 export default function ModeCuisine() {
   const { t } = useAuth()
   const dire = (texte) => parler(texte, t('common.locale'))
   const { id } = useParams()
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [stepIdx, setStepIdx] = useState(0)
+  const [params] = useSearchParams()
+  const scale = lireEchelle(params)
+  const fiche = avecEchelle(`/recettes/${id}`, scale)
+  // -1 : la mise en place, avant la première étape.
+  const [position, setPosition] = useState(-1)
+  const [prets, setPrets] = useState(() => new Set())
   const [showIngredients, setShowIngredients] = useState(false)
   const [voix, setVoix] = useState(false)
   const [entendu, setEntendu] = useState('')
@@ -149,7 +174,12 @@ export default function ModeCuisine() {
   // renvoyé au serveur depuis cette page à part « cuisinée ».
   const recipe = contenuAffiche(brute)
   const steps = recipe?.steps || []
+  const ingredients = recipe?.ingredients || []
+  const debut = ingredients.length ? -1 : 0
+  const stepIdx = Math.max(debut, position)
+  const enPlace = stepIdx < 0
   const step = steps[stepIdx]
+  const toggle = (i) => setPrets(p => { const n = new Set(p); if (!n.delete(i)) n.add(i); return n })
   const timerSec = step ? parseStepTime(step.text) : null
 
   useEffect(() => { trackCookingMode() }, [])
@@ -157,27 +187,29 @@ export default function ModeCuisine() {
   // Les commandes vocales et le clavier passent par une ref : la
   // reconnaissance vocale est créée une fois, elle doit toujours agir sur
   // l'étape courante et non sur celle du moment où elle a démarré.
+  const direIngredients = () => dire(ingredients.map(i => libelle(i, scale)).join(', '))
   const actions = useRef({})
   actions.current = {
     next: () => {
       if (stepIdx >= steps.length - 1) { setFin(true); return }
-      setStepIdx(i => i + 1)
+      setPosition(stepIdx + 1)
     },
-    prev: () => setStepIdx(i => Math.max(0, i - 1)),
-    read: () => step && dire(`${t('cuisine.step', { n: stepIdx + 1 })}. ${step.text}`),
+    prev: () => setPosition(Math.max(debut, stepIdx - 1)),
+    read: () => (enPlace ? direIngredients() : step && dire(`${t('cuisine.step', { n: stepIdx + 1 })}. ${step.text}`)),
     timer: () => {
       if (timerSec) { ajouter(t('cuisine.step', { n: stepIdx + 1 }), timerSec); dire(t('cuisine.timerStarted')) }
       else dire(t('cuisine.noDuration'))
     },
     ingredients: () => {
       setShowIngredients(true)
-      dire((recipe?.ingredients || []).map(i => [i.quantity, i.unit, i.name].filter(Boolean).join(' ')).join(', '))
+      direIngredients()
     },
     finish: () => setFin(true),
   }
 
   // En mode mains libres, chaque nouvelle étape est lue à voix haute.
   useEffect(() => {
+    if (voix && enPlace) dire(t('cuisine.miseEnPlace'))
     if (voix && step) dire(`${t('cuisine.step', { n: stepIdx + 1 })}. ${step.text}`)
   }, [voix, stepIdx])
 
@@ -231,14 +263,13 @@ export default function ModeCuisine() {
       qc.invalidateQueries({ queryKey: ['recipes'] })
       qc.invalidateQueries({ queryKey: ['cook-history', id] })
     } finally {
-      navigate(`/recettes/${id}`)
+      navigate(fiche)
     }
   }
 
   // L'étagère : les ingrédients dans l'ordre où la recette s'en sert. Ceux
   // qu'aucune étape ne désigne restent dans la liste, pas sur l'étagère.
   const etagere = useMemo(() => {
-    const ingredients = recipe?.ingredients || []
     const rangs = premiereEtape(ingredients, recipe?.steps || [])
     return ingredients.map((ing, i) => ({ nom: ing.name, etape: rangs[i] }))
       .filter(x => x.etape >= 0).sort((a, b) => a.etape - b.etape)
@@ -249,12 +280,13 @@ export default function ModeCuisine() {
   if (isError) return (
     <div className="fixed inset-0 z-50 bg-nuit flex flex-col items-center justify-center gap-4">
       <p>{t('cuisine.loadError')}</p>
-      <Link to={`/recettes/${id}`} className="text-orange-400 hover:underline">{t('detail.back')}</Link>
+      <Link to={fiche} className="text-orange-400 hover:underline">{t('detail.back')}</Link>
     </div>
   )
   if (!recipe) return <div className="fixed inset-0 z-50 bg-nuit flex items-center justify-center">{t('common.loading')}</div>
 
-  const avancement = steps.length > 1 ? stepIdx / (steps.length - 1) : 0
+  const portions = recipe.servings > 0 ? Math.max(1, Math.round(recipe.servings * scale)) : null
+  const avancement = steps.length > 1 ? Math.max(0, stepIdx) / (steps.length - 1) : 0
   const derniere = stepIdx >= steps.length - 1
   const aAjouter = (parEtape[stepIdx] || []).map(i => recipe.ingredients[i])
   const outil = 'h-11 px-4 flex-shrink-0 inline-flex items-center gap-2 rounded-full text-sm font-semibold whitespace-nowrap'
@@ -262,19 +294,21 @@ export default function ModeCuisine() {
   return (
     <div className="mode-cuisine fixed inset-0 z-50 bg-nuit flex flex-col select-none overflow-hidden">
       <div className="absolute inset-0 overflow-hidden" style={{ background: 'linear-gradient(var(--s1) 60%, var(--w) 60%)' }}>
-        <Cuisine lumiere={avancement} vapeur={0.3 + 0.45 * avancement} feu={fin ? 0 : derniere ? 0.3 : 0.6 + 0.4 * avancement}
+        <div className={`transition-opacity duration-500 ${enPlace ? 'opacity-25' : ''}`}>
+        <Cuisine lumiere={avancement} vapeur={enPlace ? 0 : 0.3 + 0.45 * avancement} feu={fin || enPlace ? 0 : derniere ? 0.3 : 0.6 + 0.4 * avancement}
           ingredients={etagere.map(({ nom, etape }) => ({ nom, dedans: etape <= stepIdx }))} />
+        </div>
       </div>
 
       {/* En-tête */}
       <div className="relative flex items-center gap-2 p-2 sm:px-6">
-        <Link to={`/recettes/${id}`} className={`${outil} glass`}>{t('cuisine.exit')}</Link>
+        <Link to={fiche} className={`${outil} glass`}>{t('cuisine.exit')}</Link>
         <span className="flex-1 min-w-0 font-semibold truncate text-center">{recipe.title}</span>
-        <span className="px-2 text-gray-600 font-semibold flex-shrink-0">{steps.length ? `${stepIdx + 1} / ${steps.length}` : ''}</span>
+        <span className="px-2 text-gray-600 font-semibold flex-shrink-0">{steps.length && !enPlace ? `${stepIdx + 1} / ${steps.length}` : ''}</span>
       </div>
       <div className="relative mx-2 sm:mx-6 h-1 rounded-full bg-white/10" aria-hidden="true">
         <div className="h-1 rounded-full bg-cta transition-all duration-300"
-          style={{ width: `${steps.length ? ((stepIdx + 1) / steps.length) * 100 : 0}%` }} />
+          style={{ width: `${steps.length ? ((stepIdx - debut + 1) / (steps.length - debut)) * 100 : 0}%` }} />
       </div>
 
       {/* Outils : ingrédients, voix, minuteurs, écran */}
@@ -320,7 +354,16 @@ export default function ModeCuisine() {
       )}
 
       {/* L'étape, au-dessus de l'étagère */}
-      <div className="relative flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 pt-4 pb-8 [mask-image:linear-gradient(#000_calc(100%-32px),transparent)] [@media(min-height:641px)]:mb-[calc(max(528px,37.5vw)*.54-40px)]" aria-live="polite">
+      <div className={`relative flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 pt-4 pb-8 [mask-image:linear-gradient(#000_calc(100%-32px),transparent)] ${enPlace ? '' : '[@media(min-height:641px)]:mb-[calc(max(528px,37.5vw)*.54-40px)]'}`} aria-live="polite">
+        {enPlace ? (
+          <div className="max-w-xl mx-auto">
+            <h2 className="text-2xl lg:text-4xl font-semibold">{t('cuisine.miseEnPlace')}</h2>
+            <p className="mt-1 mb-4 text-gray-600">
+              {[portions && t(portions > 1 ? 'cuisine.servingsMany' : 'cuisine.servingsOne', { n: portions }), t('cuisine.tickHint')].filter(Boolean).join(' · ')}
+            </p>
+            <ListeIngredients ingredients={ingredients} scale={scale} prets={prets} onToggle={toggle} className="text-lg" />
+          </div>
+        ) : (
         <div className="max-w-3xl mx-auto sm:text-center">
           {steps.length === 0 ? <p className="text-gray-600">{t('cuisine.noSteps')}</p> : (
             <>
@@ -330,21 +373,22 @@ export default function ModeCuisine() {
               <p className="mt-2 text-2xl lg:text-4xl lg:leading-[48px] font-semibold">{step?.text}</p>
               {aAjouter.length > 0 && (
                 <ul className="mt-4 flex flex-wrap gap-2 sm:justify-center">
-                  {aAjouter.map((ing, i) => <li key={i} className="glass rounded-full px-4 py-2 text-sm font-semibold">{libelle(ing)}</li>)}
+                  {aAjouter.map((ing, i) => <li key={i} className="glass rounded-full px-4 py-2 text-sm font-semibold">{libelle(ing, scale)}</li>)}
                 </ul>
               )}
             </>
           )}
         </div>
+        )}
       </div>
 
       {/* Une seule action principale, sous le pouce */}
       <div className="relative w-full max-w-lg mx-auto px-2 pb-[calc(8px+env(safe-area-inset-bottom))]">
         <div className="glass-bar rounded-full p-2 flex gap-2">
-          <button onClick={() => actions.current.prev()} disabled={stepIdx === 0} aria-label={t('cuisine.previous')} title={t('cuisine.previous')}
+          <button onClick={() => actions.current.prev()} disabled={stepIdx <= debut} aria-label={t('cuisine.previous')} title={t('cuisine.previous')}
             className="w-14 h-14 flex-shrink-0 rounded-full bg-white/10 text-2xl disabled:opacity-30">←</button>
           <button onClick={() => (derniere ? setFin(true) : actions.current.next())} className="btn-cta flex-1 min-w-0 px-4">
-            {derniere ? t('cuisine.finished') : t('cuisine.next')}
+            {derniere ? t('cuisine.finished') : enPlace ? t('cuisine.letsGo') : t('cuisine.next')}
           </button>
           {timerSec && (
             <button onClick={() => actions.current.timer()} aria-label={t('cuisine.startTimer', { time: formatTime(timerSec) })}
@@ -362,14 +406,7 @@ export default function ModeCuisine() {
               <h2 className="text-2xl font-semibold">{t('cuisine.ingredients')}</h2>
               <button onClick={() => setShowIngredients(false)} className={`${outil} bg-white/10`}>{t('nav.close')}</button>
             </div>
-            <ul className="overflow-y-auto">
-              {recipe.ingredients.map((ing, i) => (
-                <Fragment key={i}>
-                  {sectionStart(recipe.ingredients, i) && <SectionTitle className="pt-4 pb-1">{ing.section}</SectionTitle>}
-                  <li className="py-3 border-t border-white/10">{libelle(ing)}</li>
-                </Fragment>
-              ))}
-            </ul>
+            <ListeIngredients ingredients={ingredients} scale={scale} prets={prets} onToggle={toggle} className="overflow-y-auto" />
           </div>
         </div>
       )}
@@ -383,7 +420,7 @@ export default function ModeCuisine() {
             <button onClick={terminer} disabled={enregistrement} className="btn-cta w-full">{t('cuisine.markCooked')}</button>
             <div className="flex justify-between gap-4 text-sm">
               <button onClick={() => setFin(false)} className="h-11 text-gray-600 hover:underline">{t('cuisine.backToSteps')}</button>
-              <Link to={`/recettes/${id}`} className="h-11 inline-flex items-center text-gray-600 hover:underline">{t('cuisine.exitWithoutRating')}</Link>
+              <Link to={fiche} className="h-11 inline-flex items-center text-gray-600 hover:underline">{t('cuisine.exitWithoutRating')}</Link>
             </div>
           </div>
         </div>

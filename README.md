@@ -50,7 +50,8 @@ brut, ou photo — accompagnée d'une application Android native.
 
 ### Outils cuisiniers
 
-- **Mode Cuisine** : plein écran, étape par étape, écran toujours allumé
+- **Mode Cuisine** : plein écran, mise en place à cocher puis étape par étape,
+  aux portions choisies, écran toujours allumé
 - **Liste de courses** : sélectionnez plusieurs recettes → liste fusionnée
 - **Planning des repas** : calendrier hebdomadaire (matin/midi/soir/snack)
 - Export PDF via l'impression du navigateur
