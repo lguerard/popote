@@ -130,6 +130,13 @@ class ShoppingListViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Range les articles cochés au frigo et les retire de la liste. */
+    fun toFridge() {
+        viewModelScope.launch {
+            try { apply(repo.checkedToPantry()) } catch (e: Exception) { _error.value = repo.describe(e) }
+        }
+    }
+
     fun generate(recipeIds: List<String>, replace: Boolean, onDone: () -> Unit) {
         viewModelScope.launch {
             _busy.value = true
@@ -302,6 +309,11 @@ fun ShoppingListScreen(onBack: () -> Unit, vm: ShoppingListViewModel = viewModel
                                 }
                             }
                         }
+                        if (remaining < list.size) item(key = "ranger") {
+                            FilledTonalButton(onClick = vm::toFridge, modifier = Modifier.fillMaxWidth()) {
+                                Text("🧊 " + tr("Ranger au frigo ({0})", list.size - remaining))
+                            }
+                        }
                         groups.forEachIndexed { index, (aisle, rows) ->
                             val left = rows.count { !it.checked }
                             item(key = "aisle-$aisle") {
@@ -368,7 +380,7 @@ private fun ShoppingRow(item: ShoppingEntry, dots: List<Color>, onToggle: () -> 
                 Text(item.name, fontWeight = FontWeight.Bold,
                     color = if (item.checked) cs.onSurfaceVariant else cs.onSurface,
                     textDecoration = if (item.checked) TextDecoration.LineThrough else null)
-                val from = item.recipes.orEmpty()
+                val from = listOfNotNull(tr("🧊 déjà au frigo").takeIf { item.in_pantry }) + item.recipes.orEmpty()
                 if (from.isNotEmpty()) Text(from.take(2).joinToString(", "), style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

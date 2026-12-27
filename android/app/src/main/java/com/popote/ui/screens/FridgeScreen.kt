@@ -26,6 +26,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import com.popote.data.GenerateShoppingRequest
 import com.popote.data.PantryItem
 import com.popote.data.PantryMatch
 import com.popote.data.RecipeRepository
@@ -91,7 +92,20 @@ class FridgeViewModel(app: Application) : AndroidViewModel(app) {
         lancer { repo.clearPantry() }
     }
 
+    /** Recettes dont les ingrédients manquants viennent d'être ajoutés aux courses. */
+    private val _ajoutees = MutableStateFlow<Set<String>>(emptySet())
+    val ajoutees: StateFlow<Set<String>> = _ajoutees.asStateFlow()
+    // Le réglage de la recherche affichée.
+    private var selEtPoivre = true
+
+    fun addMissing(recipeId: String) = lancer {
+        repo.generateShopping(GenerateShoppingRequest(listOf(recipeId), replace = false, pantry = "skip", assume_staples = selEtPoivre))
+        _ajoutees.value += recipeId
+    }
+
     fun search(assumeStaples: Boolean) {
+        selEtPoivre = assumeStaples
+        _ajoutees.value = emptySet()
         viewModelScope.launch {
             _loading.value = true
             _error.value = null
@@ -108,6 +122,7 @@ fun FridgeScreen(onRecipeClick: (String) -> Unit, vm: FridgeViewModel = viewMode
     val frigo by vm.items.collectAsState()
     val pantry = frigo.orEmpty()
     val results by vm.results.collectAsState()
+    val ajoutees by vm.ajoutees.collectAsState()
     val loading by vm.loading.collectAsState()
     val error by vm.error.collectAsState()
     var input by remember { mutableStateOf("") }
@@ -220,6 +235,16 @@ fun FridgeScreen(onRecipeClick: (String) -> Unit, vm: FridgeViewModel = viewMode
                                     color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (missing.isNotEmpty()) Text("✗ " + missing.joinToString(", "), style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        if (missing.isNotEmpty()) {
+                            val fait = match.recipe.id in ajoutees
+                            TextButton(onClick = { vm.addMissing(match.recipe.id) }, enabled = !fait, modifier = Modifier.padding(horizontal = 4.dp)) {
+                                Text(when {
+                                    fait -> "✓ " + tr("Ajouté aux courses")
+                                    missing.size == 1 -> "🛒 " + tr("Ajouter l'ingrédient manquant aux courses")
+                                    else -> "🛒 " + tr("Ajouter les {0} ingrédients manquants aux courses", missing.size)
+                                })
                             }
                         }
                     }

@@ -12,6 +12,7 @@ vi.mock('../src/api', () => ({
   updatePantry: vi.fn(async (id, data) => { frigo = frigo.map(i => (i.id === id ? { ...i, ...data } : i)) }),
   deletePantry: vi.fn(async (id) => { frigo = frigo.filter(i => i.id !== id) }),
   clearPantry: vi.fn(),
+  generateShoppingItems: vi.fn(async () => ({ items: [], aisles: [] })),
   whatToCook: vi.fn(async () => [{ recipe: { id: '1', title: 'Salade' }, matched: ['tomates'], missing: ['feta'], coverage: 0.5, use_soon: ['tomates'] }]),
 }))
 vi.mock('../src/auth', async () => {
@@ -45,4 +46,9 @@ it('marque à consommer vite, retire, et cherche avec le frigo du compte', async
   fireEvent.click(screen.getByRole('button', { name: 'Trouver des recettes' }))
   await screen.findByText('⏳ Utilise : tomates')
   expect(api.whatToCook.mock.calls[0][0]).toEqual({ assume_staples: true })
+
+  // Ce qui manque part aux courses, à la suite de la liste.
+  fireEvent.click(screen.getByRole('button', { name: "🛒 Ajouter l'ingrédient manquant aux courses" }))
+  await screen.findByRole('link', { name: /Ajouté aux courses/ })
+  expect(api.generateShoppingItems.mock.calls[0][0]).toEqual({ recipe_ids: ['1'], replace: false, pantry: 'skip', assume_staples: true })
 })

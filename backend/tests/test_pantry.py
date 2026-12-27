@@ -52,3 +52,58 @@ def test_what_to_cook_reads_the_saved_pantry():
         assert [m["recipe"]["title"] for m in found] == ["Omelette"]
 
     essai(["pantry", "recipes"], scenario)
+
+
+def test_owned_ingredients_are_matched_carefully():
+    fridge = ["lait", "pommes", "tomates", "Beurre demi-sel", "kimchi"]
+    owned = ["Lait entier", "tomate", "beurre", "kimchi"]
+    to_buy = ["lait de coco", "pommes de terre", "concentré de tomate", "tomates cerises", "kimchi blanc", "farine", ""]
+    assert [n for n in owned + to_buy if grocery.owns(n, fridge)] == owned
+    assert [n for n in ("Lessive", "papier toilette", "Sacs poubelle", "Riz", "galettes de riz") if grocery.is_food(n)] == [
+        "Riz", "galettes de riz"]
+
+
+def test_broth_is_not_a_vegetable():
+    assert grocery.guess_aisle("Bouillon de légumes") == grocery.guess_aisle("bouillon de bœuf") == "Épicerie salée"
+
+
+def test_shopping_takes_the_pantry_into_account():
+    async def scenario(b):
+        rid = await b.recette("Gratin", [("500", "g", "courgettes"), ("20", "cl", "crème"), ("2", None, "œufs"), "sel"])
+        await b.alice("POST", "/pantry", json={"names": ["œufs", "sel"]})
+
+        def lignes(liste):
+            return {i["name"]: (i["quantity"], i["unit"], i["checked"], i["in_pantry"]) for i in liste["items"]}
+
+        # Page Frigo : seulement ce qui manque, avec les quantités.
+        liste = await b.alice("POST", "/shopping/items/generate", json={"recipe_ids": [rid], "replace": False, "pantry": "skip"})
+        assert lignes(liste) == {"Courgettes": ("500", "g", False, False), "Crème": ("20", "cl", False, False)}
+        # Deux fois : les quantités s'additionnent.
+        liste = await b.alice("POST", "/shopping/items/generate", json={"recipe_ids": [rid], "replace": False, "pantry": "skip"})
+        assert lignes(liste)["Courgettes"][:2] == ("1", "kg")
+        # Ajout d'une recette : ce qu'on a déjà arrive coché.
+        liste = await b.alice("POST", "/shopping/items/generate", json={"recipe_ids": [rid], "pantry": "check"})
+        assert lignes(liste) == {
+            "Courgettes": ("500", "g", False, False), "Crème": ("20", "cl", False, False),
+            "Œufs": ("2", None, True, True), "Sel": (None, None, True, True),
+        }
+        # Anciennes versions de l'appli : rien ne change.
+        liste = await b.alice("POST", "/shopping/items/generate", json={"recipe_ids": [rid]})
+        assert not any(i["checked"] for i in liste["items"])
+
+    essai(["pantry", "shopping", "recipes"], scenario)
+
+
+def test_checked_items_go_to_the_pantry():
+    async def scenario(b):
+        await b.alice("POST", "/pantry", json={"names": ["tomates"]})
+        for name in ("Tomates", "Feta", "Lessive", "Pain"):
+            item = await b.alice("POST", "/shopping/items", json={"name": name})
+            if name != "Pain":
+                await b.alice("PATCH", f"/shopping/items/{item['id']}", json={"checked": True})
+        liste = await b.alice("POST", "/shopping/items/to-pantry")
+        assert [i["name"] for i in liste["items"]] == ["Pain"]
+        assert [i["name"] for i in await b.alice("GET", "/pantry")] == ["Feta", "tomates"]
+        assert await b.bob("GET", "/pantry") == []
+
+    essai(["pantry", "shopping"], scenario)

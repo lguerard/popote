@@ -96,6 +96,7 @@ data class ShoppingEntry(
     val aisle: String?,
     val recipes: List<String>?,
     val checked: Boolean,
+    val in_pantry: Boolean = false,
 )
 
 data class ShoppingListResponse(
@@ -109,6 +110,9 @@ data class GenerateShoppingRequest(
     val date_from: String? = null,
     val date_to: String? = null,
     val replace: Boolean = true,
+    /** Ce qui est déjà au frigo : « check » l'ajoute coché, « skip » ne l'ajoute pas. */
+    val pantry: String = "check",
+    val assume_staples: Boolean = true,
 )
 
 data class ShoppingItemCreate(val name: String)

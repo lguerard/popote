@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { addPantry, clearPantry, deletePantry, getPantry, updatePantry, whatToCook } from '../api'
+import { addPantry, clearPantry, deletePantry, generateShoppingItems, getPantry, updatePantry, whatToCook } from '../api'
 import { useAuth } from '../auth'
 import { contenuAffiche } from '../contenuRecette'
 
@@ -49,7 +49,15 @@ export default function Frigo() {
     local: l => l.map(i => (i.id === item.id ? { ...i, use_soon: !i.use_soon } : i)),
   })
   const vider = () => { if (confirm(t('frigo.confirmClear'))) changer.mutate({ envoi: clearPantry, local: () => [] }) }
-  const chercher = () => search.mutate({ assume_staples: !compterBase })
+  // Recettes dont les ingrédients manquants viennent d'être ajoutés aux courses.
+  const [ajoutees, setAjoutees] = useState([])
+  const courses = useMutation({
+    mutationFn: (id) => generateShoppingItems({ recipe_ids: [id], replace: false, pantry: 'skip', assume_staples: !cherche.compterBase }),
+    onSuccess: (liste, id) => { qc.setQueryData(['shopping-items'], liste); setAjoutees(a => [...a, id]) },
+  })
+  // Le réglage de la recherche affichée, pas celui de la case touchée depuis.
+  const [cherche, setCherche] = useState({ compterBase: false })
+  const chercher = () => { setCherche({ compterBase }); setAjoutees([]); search.mutate({ assume_staples: !compterBase }) }
 
   return (
     <div className="max-w-3xl">
@@ -90,6 +98,7 @@ export default function Frigo() {
         {search.isPending ? t('frigo.searching') : t('frigo.find')}
       </button>
 
+      {courses.isError && <p className="text-red-600 text-sm mb-3">{t('frigo.syncError')}</p>}
       {search.isError && <p className="text-red-600 text-sm">{t('frigo.error')}</p>}
       {search.data && (search.data.length === 0 ? (
         <div className="text-center py-12 text-gray-400">
@@ -99,9 +108,9 @@ export default function Frigo() {
       ) : (
         <ul className="space-y-3">
           {search.data.map(({ recipe, matched, missing, coverage, use_soon: vite = [] }) => (
-            <li key={recipe.id}>
+            <li key={recipe.id} className="bg-white rounded-2xl border border-gray-100 hover:border-orange-300">
               <Link to={`/recettes/${recipe.id}`}
-                className="flex gap-4 p-3 bg-white rounded-2xl border border-gray-100 hover:border-orange-300 hover:shadow-sm">
+                className="flex gap-4 p-3">
                 {recipe.thumbnail_url
                   ? <img src={recipe.thumbnail_url} alt="" className="w-20 h-20 rounded-xl object-cover flex-shrink-0" />
                   : <span className="w-20 h-20 rounded-xl bg-orange-50 flex items-center justify-center text-3xl flex-shrink-0">🍽️</span>}
@@ -122,6 +131,12 @@ export default function Frigo() {
                   {missing.length > 0 && <p className="text-xs text-gray-400 line-clamp-1">✗ {missing.join(', ')}</p>}
                 </div>
               </Link>
+              {missing.length > 0 && (ajoutees.includes(recipe.id)
+                ? <Link to="/courses" className="flex h-11 items-center px-3 mb-1 text-sm font-semibold text-green-700">✓ {t('frigo.addedToList')}</Link>
+                : <button onClick={() => courses.mutate(recipe.id)} disabled={courses.isPending}
+                    className="h-11 px-3 mb-1 text-sm font-semibold text-orange-600 hover:underline disabled:opacity-50">
+                    🛒 {t(missing.length > 1 ? 'frigo.addMissingMany' : 'frigo.addMissingOne', { n: missing.length })}
+                  </button>)}
             </li>
           ))}
         </ul>
