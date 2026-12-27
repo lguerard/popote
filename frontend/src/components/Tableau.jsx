@@ -5,6 +5,7 @@ import { getMealPlans, getRecipe, getShoppingItems } from '../api'
 import { useAssistant } from '../assistant/Assistant'
 import { useAuth } from '../auth'
 import { libelleCategorie } from '../i18n'
+import { ambiance } from '../ambiance'
 import { repasDuJour } from '../repasDuJour'
 import { largeurs } from '../accueilBlocs'
 import { libelle, premiereEtape } from '../ingredients'
@@ -103,7 +104,7 @@ export default function Tableau({ affiches, outils }) {
             const dx = e.changedTouches[0].clientX - doigt.current[0], dy = e.changedTouches[0].clientY - doigt.current[1]
             if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) montrer(rang + (dx < 0 ? 1 : -1))
           }}>
-          <Cuisine ingredients={etagere} feu={plan ? 0.6 : 0} vapeur={plan ? 0.3 : 0} />
+          <Cuisine ambiance={plan && recipe ? ambiance(recipe) : 'feu'} ingredients={etagere} feu={plan ? 0.6 : 0} vapeur={plan ? 0.3 : 0} />
           <div className="relative z-10 h-full max-w-7xl mx-auto px-4 pt-20 lg:pt-28 pb-6 flex flex-col">
             <div className="flex items-start justify-between gap-4">
               <div>

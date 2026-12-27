@@ -1,3 +1,4 @@
+import { ambiance } from '../ambiance'
 import { Fragment, useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -295,7 +296,7 @@ export default function ModeCuisine() {
     <div className="mode-cuisine fixed inset-0 z-50 bg-nuit flex flex-col select-none overflow-hidden">
       <div className="absolute inset-0 overflow-hidden" style={{ background: 'linear-gradient(var(--s1) 60%, var(--w) 60%)' }}>
         <div className={`transition-opacity duration-500 ${enPlace ? 'opacity-25' : ''}`}>
-        <Cuisine lumiere={avancement} vapeur={enPlace ? 0 : 0.3 + 0.45 * avancement} feu={fin || enPlace ? 0 : derniere ? 0.3 : 0.6 + 0.4 * avancement}
+        <Cuisine ambiance={ambiance(recipe)} lumiere={avancement} vapeur={enPlace ? 0 : 0.3 + 0.45 * avancement} feu={fin || enPlace ? 0 : derniere ? 0.3 : 0.6 + 0.4 * avancement}
           ingredients={etagere.map(({ nom, etape }) => ({ nom, dedans: etape <= stepIdx }))} />
         </div>
       </div>

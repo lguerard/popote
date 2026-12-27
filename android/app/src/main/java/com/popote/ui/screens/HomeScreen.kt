@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.popote.ui.components.ordreEtagere
 import com.popote.ui.components.lumiereA
+import com.popote.ui.components.Ambiance
+import com.popote.ui.components.ambiance
 import com.popote.ui.components.imageIngredient
 import com.popote.ui.components.couleursCuisine
 import com.popote.ui.components.bordABord
@@ -423,13 +425,14 @@ internal fun TonightHero(
     val etagere = remember(recipe) {
         recipe?.let { r -> ordreEtagere(r.ingredients, r.steps).take(6).map { SurEtagere(it.first.name, false) } }.orEmpty()
     }
-    val deco = couleursCuisine(lumiereA(0f).fond)
+    val ambiance = remember(recipe) { recipe?.let { ambiance(it) } ?: Ambiance.FEU }
+    val deco = couleursCuisine(lumiereA(0f, ambiance).fond)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.bordABord(16.dp).height(hauteur).then(balayage)) {
             Cuisine(
                 etagere, feu = if (recipe != null) 0.6f else 0f, vapeur = if (recipe != null) 0.3f else 0f, avancement = 0f,
                 fondu = MaterialTheme.colorScheme.background,
-                modifier = Modifier.fillMaxSize().padding(bottom = 32.dp),
+                modifier = Modifier.fillMaxSize().padding(bottom = 32.dp), ambiance = ambiance,
             )
             CompositionLocalProvider(LocalContentColor provides deco.content) {
                 Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = haut + 4.dp, bottom = 16.dp)) {

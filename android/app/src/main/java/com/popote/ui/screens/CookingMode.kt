@@ -24,6 +24,7 @@ import com.popote.ui.components.LocalHeroColors
 import com.popote.ui.components.SurEtagere
 import com.popote.ui.components.couleursCuisine
 import com.popote.ui.components.lumiereA
+import com.popote.ui.components.ambiance
 import com.popote.ui.components.ordreEtagere
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -171,7 +172,8 @@ fun CookingModeOverlay(
     // ingrédients tombent dans la casserole quand l'étape les cite.
     val avancement = if (steps.size > 1) stepIdx.coerceAtLeast(0) / (steps.size - 1f) else 0f
     val etagere = remember(recipe) { ordreEtagere(ingredients, steps).filter { it.second != null } }
-    val fond by animateColorAsState(lumiereA(avancement).fond, tween(1400), label = "fond")
+    val ambiance = remember(recipe) { ambiance(recipe) }
+    val fond by animateColorAsState(lumiereA(avancement, ambiance).fond, tween(1400), label = "fond")
     val hero = couleursCuisine(fond)
     val cs = MaterialTheme.colorScheme
     CompositionLocalProvider(LocalHeroColors provides hero) {
@@ -190,6 +192,7 @@ fun CookingModeOverlay(
             avancement = avancement, fondu = fond,
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 48.dp)
                 .fillMaxWidth().height(528.dp).graphicsLayer { alpha = presence },
+            ambiance = ambiance,
         )
     Surface(Modifier.fillMaxSize(), color = Color.Transparent, contentColor = hero.content) {
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp, vertical = 16.dp),
