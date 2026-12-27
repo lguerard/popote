@@ -53,7 +53,7 @@ def test_recipe_extraction_uses_claude_model_and_skips_thinking_blocks(monkeypat
 def test_photo_goes_to_claude_with_an_image_block(monkeypatch):
     recipe = {"found": True, "title": "Tarte", "ingredients": ["3 pommes"], "steps": ["Cuire."]}
     calls = _fake_anthropic(monkeypatch, json.dumps(recipe))
-    data = asyncio.run(llm_service.extract_recipe_from_image(b"img", "image/png"))
+    data = asyncio.run(llm_service.extract_recipe_from_images([(b"img", "image/png")]))
     assert data["title"] == "Tarte"
     blocks = calls[0]["messages"][0]["content"]
     assert blocks[0]["type"] == "image" and blocks[0]["source"]["media_type"] == "image/png"

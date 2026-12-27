@@ -2,8 +2,6 @@ package com.popote.ui.screens
 
 import com.popote.data.tr
 import com.popote.data.pluriel
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -36,9 +34,6 @@ fun AddRecipeScreen(
 ) {
     var input by remember { mutableStateOf("") }
     val state by vm.state.collectAsState()
-    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) vm.submitImage(uri)
-    }
 
     // Partage reçu d'une autre appli : import lancé directement, sans
     // repasser par le bouton. Le serveur retrouve l'URL même au milieu
@@ -126,12 +121,8 @@ fun AddRecipeScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
-                    OutlinedButton(
-                        onClick = { pickPhoto.launch("image/*") },
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                    ) {
-                        Text(tr("📷  Depuis une photo (livre, fiche manuscrite…)"))
-                    }
+                    HorizontalDivider()
+                    PagesPhoto(onLire = vm::submitImages)
 
                     // Sources hint
                     ElevatedCard {

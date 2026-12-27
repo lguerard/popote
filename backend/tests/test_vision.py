@@ -1,10 +1,12 @@
 """Photos lues par le modèle de vision configuré, avec Tesseract en secours."""
 
 import asyncio
+import base64
 import json
 
 import httpx
 import pytest
+from banc import essai
 
 from app.services import llm_service, ocr_service
 
@@ -36,7 +38,7 @@ def test_photo_is_read_into_a_recipe_in_one_call(monkeypatch):
         return httpx.Response(200, json={"message": {"content": json.dumps(RECIPE)}})
 
     _patch_http(monkeypatch, handler)
-    data = asyncio.run(llm_service.extract_recipe_from_image(b"\xff\xd8photo", "image/jpeg"))
+    data = asyncio.run(llm_service.extract_recipe_from_images([(b"\xff\xd8photo", "image/jpeg")]))
     assert data["title"] == "Crêpes"
     assert len(bodies) == 1
     body = bodies[0]
@@ -140,7 +142,7 @@ class _FakeSession:
         pass
 
 
-def _run_photo_import(monkeypatch, *, vision, ocr_text="", text_llm=None, dish=None, target_lang=None, langs=None):
+def _run_photo_import(monkeypatch, *, vision, ocr_text="", text_llm=None, dish=None, target_lang=None, langs=None, pages=None):
     """langs, si fourni, reçoit (étape, langue de rédaction) de chaque appel à l'IA."""
     pytest.importorskip("fastapi")  # absent de la CI : routes non testées là-bas
     from app import database
@@ -151,7 +153,7 @@ def _run_photo_import(monkeypatch, *, vision, ocr_text="", text_llm=None, dish=N
     recipe = _FakeRecipe()
     monkeypatch.setattr(database, "AsyncSessionLocal", lambda: _FakeSession(recipe), raising=False)
 
-    async def fake_vision(data, mime, target_lang="fr"):
+    async def fake_vision(photos, target_lang="fr"):
         calls.append("vision")
         if langs is not None:
             langs.append(("vision", target_lang))
@@ -161,10 +163,12 @@ def _run_photo_import(monkeypatch, *, vision, ocr_text="", text_llm=None, dish=N
 
     async def fake_ocr(data, mime):
         calls.append("ocr")
-        return ocr_text
+        return ocr_text(data) if callable(ocr_text) else ocr_text
 
     async def fake_text_llm(text, target_lang="fr"):
         calls.append("text-llm")
+        if pages:
+            calls.append(text)
         if langs is not None:
             langs.append(("text-llm", target_lang))
         return text_llm
@@ -178,15 +182,31 @@ def _run_photo_import(monkeypatch, *, vision, ocr_text="", text_llm=None, dish=N
     async def nothing(*args, **kwargs):
         pass
 
-    monkeypatch.setattr(llm_service, "extract_recipe_from_image", fake_vision)
+    monkeypatch.setattr(llm_service, "extract_recipe_from_images", fake_vision)
     monkeypatch.setattr(llm_service, "extract_recipe_with_llm", fake_text_llm)
     monkeypatch.setattr(ocr_service, "extract_text_from_image", fake_ocr)
     monkeypatch.setattr(extractor, "recipe_for_dish", fake_dish)
     monkeypatch.setattr(extract_api, "_record_achievement", nothing)
     monkeypatch.setattr(extract_api.sharing, "auto_share", nothing)
     args = () if target_lang is None else (target_lang,)
-    asyncio.run(extract_api._run_image_extraction("id", b"img", "image/jpeg", *args))
+    asyncio.run(extract_api._run_image_extraction("id", pages or [(b"img", "image/jpeg")], *args))
     return recipe, calls
+
+
+def test_each_page_is_transcribed_when_direct_reading_fails(monkeypatch):
+    def ocr(data):
+        if data == b"floue":
+            raise RuntimeError("OCR non disponible")
+        return data.decode()
+
+    recipe, calls = _run_photo_import(
+        monkeypatch, vision=RuntimeError("sans vision"), ocr_text=ocr,
+        text_llm={"title": "Crêpes", "ingredients": [], "steps": []},
+        pages=[(b"250 g de farine", "image/jpeg"), (b"floue", "image/jpeg"), (b"Melanger.", "image/png")],
+    )
+    # Une page illisible n'empêche pas de lire les autres.
+    assert calls == ["vision", "ocr", "ocr", "ocr", "text-llm", "250 g de farine\n\nMelanger."]
+    assert recipe.title == "Crêpes"
 
 
 def test_photo_import_needs_a_single_vision_call(monkeypatch):
@@ -243,3 +263,53 @@ def test_large_photos_are_downscaled_before_upload():
     data, mime = llm_service.prepare_image(big.getvalue(), "image/png")
     assert mime == "image/jpeg" and max(Image.open(io.BytesIO(data)).size) == llm_service._MAX_IMAGE_SIDE
     assert llm_service.prepare_image(b"pas une image", "image/jpeg") == (b"pas une image", "image/jpeg")
+
+
+def test_pages_of_one_recipe_are_read_together(monkeypatch):
+    import io
+
+    from PIL import Image
+
+    _local(monkeypatch)
+    monkeypatch.setattr(llm_service.settings, "ollama_num_ctx", 8192)
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json={"message": {"content": json.dumps(RECIPE)}})
+
+    _patch_http(monkeypatch, handler)
+    out = io.BytesIO()
+    Image.new("RGB", (4000, 3000)).save(out, "JPEG")
+    data = asyncio.run(llm_service.extract_recipe_from_images([(out.getvalue(), "image/jpeg")] * 4))
+    assert data["title"] == "Crêpes" and len(bodies) == 1
+    question = bodies[0]["messages"][-1]
+    assert len(question["images"]) == 4 and "4 photos d'une même recette" in question["content"]
+    # Les quatre images laissent la place à la consigne et à la réponse.
+    sizes = [Image.open(io.BytesIO(base64.b64decode(i))).size for i in question["images"]]
+    assert sum(w * h for w, h in sizes) / 784 < 8192 - llm_service.NUM_PREDICT_RECIPE - 1000
+    assert min(sizes[0]) > 700  # encore lisible
+
+    assert llm_service.page_side(1) == 2000
+    monkeypatch.setattr(llm_service.settings, "claude_api_key", "sk-test")
+    assert llm_service.page_side(4) == 2000
+
+
+def test_upload_accepts_one_to_four_pages(monkeypatch):
+    async def scenario(b):
+        from app.api import extract
+
+        lues = []
+
+        async def lire(recipe_id, pages, langue):
+            lues.append((pages, langue))
+
+        monkeypatch.setattr(extract, "_run_image_extraction", lire)
+        page = lambda n, mime="image/jpeg": ("file", (f"{n}.jpg", f"p{n}".encode(), mime))
+        await b.alice("POST", "/extract/image", files=[page(1)], statut=202)
+        await b.alice("POST", "/extract/image", files=[page(1), page(2, "image/png")], statut=202)
+        assert lues == [([(b"p1", "image/jpeg")], "fr"), ([(b"p1", "image/jpeg"), (b"p2", "image/png")], "fr")]
+        await b.alice("POST", "/extract/image", files=[page(n) for n in range(5)], statut=400)
+        await b.alice("POST", "/extract/image", files=[page(1), page(2, "text/plain")], statut=400)
+
+    essai(["extract"], scenario)

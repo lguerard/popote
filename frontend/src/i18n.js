@@ -298,6 +298,12 @@ const fr = {
     noResultsHint: "Essayez d'autres filtres ou ajoutez une nouvelle recette.",
   },
   ajouter: {
+    page: 'Page {n}',
+    addPage: 'Ajouter une page',
+    removePage: 'Retirer la page {n}',
+    movePage: 'Mettre la page {n} avant la page {before}',
+    tooManyPages: "{n} photos au plus par recette : les autres n'ont pas été gardées.",
+    extractPhotos: 'Extraire depuis les {n} photos',
     tab: {
       url: 'URL / Texte',
       photo: 'Photo',
@@ -313,7 +319,7 @@ const fr = {
     freeText: '📝 Texte libre (toute langue)',
     preview: 'Aperçu',
     takePhoto: 'Prendre une photo ou importer',
-    photoKinds: 'Recette manuscrite, livre, magazine…',
+    photoKinds: 'Recette manuscrite, livre, magazine : jusqu\'à 4 pages',
     ocrRunning: 'OCR en cours…',
     extractPhoto: 'Extraire depuis la photo',
     ocrHint: 'Utilise Claude Vision ou Tesseract pour lire le texte. Fonctionne avec recettes manuscrites, livres, écrans.',
@@ -1061,6 +1067,12 @@ const en = {
     noResultsHint: 'Try other filters or add a new recipe.',
   },
   ajouter: {
+    page: 'Page {n}',
+    addPage: 'Add a page',
+    removePage: 'Remove page {n}',
+    movePage: 'Move page {n} before page {before}',
+    tooManyPages: '{n} photos at most per recipe: the others were not kept.',
+    extractPhotos: 'Extract from the {n} photos',
     tab: {
       url: 'URL / Text',
       photo: 'Photo',
@@ -1076,7 +1088,7 @@ const en = {
     freeText: '📝 Free text (any language)',
     preview: 'Preview',
     takePhoto: 'Take a photo or upload one',
-    photoKinds: 'Handwritten recipe, cookbook, magazine…',
+    photoKinds: 'Handwritten recipe, cookbook, magazine: up to 4 pages',
     ocrRunning: 'Running OCR…',
     extractPhoto: 'Extract from photo',
     ocrHint: 'Uses Claude Vision or Tesseract to read the text. Works with handwritten recipes, books and screens.',
