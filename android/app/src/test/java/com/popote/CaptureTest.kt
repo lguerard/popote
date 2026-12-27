@@ -24,10 +24,10 @@ import java.time.LocalDate
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w393dp-h852dp-xhdpi")
-class CaptureTest {
+abstract class CaptureTest {
     private fun lire(f: String) = javaClass.getResource("/cap/$f.json")!!.readText()
 
-    private fun run(name: String, plan: Boolean = true, taps: List<Pair<Float, Float>> = emptyList(), scrolls: Int = 0) {
+    protected fun run(name: String, plan: Boolean = true, taps: List<Pair<Float, Float>> = emptyList(), scrolls: Int = 0) {
         val recettes = JsonParser.parseString(lire("recipes")).asJsonArray
         val server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
@@ -52,6 +52,7 @@ class CaptureTest {
             }
         }
         val c = Robolectric.buildActivity(MainActivity::class.java).setup()
+        settle(300); bars(c.get())
         settle(5000)
         fun top() = org.robolectric.shadows.ShadowDialog.getLatestDialog()?.window?.decorView ?: c.get().window.decorView
         shot(top(), name)
@@ -73,13 +74,29 @@ class CaptureTest {
         c.pause().stop().destroy()
         server.shutdown()
     }
-
-    @Test @Config(sdk = [34], qualifiers = "w393dp-h852dp-night-xhdpi") fun nuit() = run("nuit", scrolls = 1)
-    // Cuisiner, C'est parti, Étape suivante ×2
-    @Test @Config(sdk = [34], qualifiers = "w393dp-h852dp-night-xhdpi") fun cuisine() =
-        run("cuisine", taps = listOf(130f to 585f, 250f to 800f, 250f to 800f, 250f to 800f))
-    @Test fun jour() = run("jour", scrolls = 1)
-    @Test @Config(sdk = [34], qualifiers = "w393dp-h852dp-night-xhdpi") fun rien() = run("rien", plan = false)
-    @Test @Config(sdk = [34], qualifiers = "w360dp-h640dp-night-xhdpi") fun petit() =
-        run("petit", taps = listOf(120f to 585f, 250f to 590f))
 }
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w393dp-h852dp-night-xhdpi")
+class CapNuitTest : CaptureTest() { @Test fun nuit() = run("nuit", scrolls = 1) }
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w393dp-h852dp-night-xhdpi")
+class CapCuisineTest : CaptureTest() { @Test fun cuisine() = run("cuisine", taps = listOf(130f to 585f, 250f to 800f, 250f to 800f, 250f to 800f)) }
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w393dp-h852dp-xhdpi")
+class CapJourTest : CaptureTest() { @Test fun jour() = run("jour", scrolls = 1) }
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w393dp-h852dp-night-xhdpi")
+class CapRienTest : CaptureTest() { @Test fun rien() = run("rien", plan = false) }
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w360dp-h640dp-night-xhdpi")
+class CapPetitTest : CaptureTest() { @Test fun petit() = run("petit", taps = listOf(120f to 585f, 250f to 590f)) }

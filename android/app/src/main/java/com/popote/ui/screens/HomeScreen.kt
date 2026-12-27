@@ -322,6 +322,8 @@ fun HomeScreen(
                 }
             }
         }
+        // Une fois le décor passé, l'heure et la batterie restent lisibles.
+        if (decor && !surDecor) Box(Modifier.fillMaxWidth().height(haut).background(cs.background.copy(alpha = 0.94f)))
     }
 
     // Mêmes réglages que dans Paramètres, mais l'accueil reste visible

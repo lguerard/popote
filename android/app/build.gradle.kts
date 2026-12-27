@@ -40,7 +40,7 @@ android {
     kotlinOptions {
         jvmTarget = "11"
     }
-    testOptions { unitTests.isIncludeAndroidResources = true } // CAP
+    testOptions { unitTests.isIncludeAndroidResources = true; unitTests.all { it.forkEvery = 1; it.maxParallelForks = 4; it.maxHeapSize = "2g" } } // CAP
     buildFeatures {
         compose = true
         buildConfig = true
