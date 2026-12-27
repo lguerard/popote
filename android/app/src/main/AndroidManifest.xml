@@ -6,6 +6,12 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- Minuteurs : ils sonnent à l'heure même écran éteint, avec le décompte
+         en notification (demandée au premier minuteur lancé). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+
     <!-- Android 11+ : sans cette déclaration, l'appli ne « voit » pas
          MyFitnessPal et ne peut pas l'ouvrir (export de recette). -->
     <queries>
@@ -36,6 +42,8 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <receiver android:name=".data.MinuteurReceiver" android:exported="false" />
     </application>
 
 </manifest>

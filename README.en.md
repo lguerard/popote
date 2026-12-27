@@ -36,6 +36,8 @@ The app and the recipes it produces are in French.
 - Nutrition analysis per serving (AI), automatic: at startup for recipes
   that have none, then for each new recipe (`AUTO_NUTRITION`)
 - Personal notes per recipe
+- Android app: timers ring with the screen off or the app closed, with the
+  countdown, pause and stop in the notification
 - Android app: light theme, dark theme or the phone's; Material You colours
   (wallpaper, Android 12+), Popote orange or a colour of your choice
 - **Backup**: every recipe (images, notes, reviews, history, notebooks) in a

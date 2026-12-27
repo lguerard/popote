@@ -4,6 +4,7 @@ import coil.Coil
 import coil.ImageLoader
 import androidx.lifecycle.lifecycleScope
 import com.popote.data.Langue
+import com.popote.data.Minuteurs
 import com.popote.data.tr
 import kotlinx.coroutines.launch
 import android.content.Intent
@@ -51,6 +52,11 @@ class MainActivity : ComponentActivity() {
     // en attente d'import. État Compose : un partage reçu alors que l'appli
     // est déjà ouverte (onNewIntent) déclenche aussi l'import.
     private var sharedText by mutableStateOf<String?>(null)
+    // Recette à rouvrir en mode cuisine (notification d'un minuteur touchée).
+    private var aCuisiner by mutableStateOf<String?>(null)
+
+    private fun readCooking(intent: Intent?): String? =
+        intent?.takeIf { it.action == ACTION_CUISINER }?.getStringExtra(EXTRA_RECETTE)
 
     private fun readShare(intent: Intent?): String? {
         if (intent?.action != Intent.ACTION_SEND) return null
@@ -63,13 +69,18 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         readShare(intent)?.let { sharedText = it }
+        readCooking(intent)?.let { aCuisiner = it }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // Pas relu après une rotation : l'import aurait été relancé.
-        if (savedInstanceState == null) sharedText = readShare(intent)
+        if (savedInstanceState == null) {
+            sharedText = readShare(intent)
+            aCuisiner = readCooking(intent)
+        }
+        Minuteurs.charger(applicationContext)
         val repo = RecipeRepository(applicationContext)
         // Images relues depuis le téléphone sans redemander au serveur : hors
         // ligne, elles restent affichées. Une image changée change d'adresse
@@ -119,6 +130,16 @@ class MainActivity : ComponentActivity() {
             if (sharedText != null && currentRoute != "add") {
                 navController.navigate("add") { launchSingleTop = true }
             }
+        }
+
+        LaunchedEffect(aCuisiner) {
+            val id = aCuisiner ?: return@LaunchedEffect
+            // Déjà sur cette recette : l'écran est resté là où on l'avait laissé.
+            val ici = navController.currentBackStackEntry
+            if (ici?.destination?.route?.startsWith("recipe/") != true || ici.arguments?.getString("id") != id) {
+                navController.navigate("recipe/$id?cook=true")
+            }
+            aCuisiner = null
         }
 
         // Onglets du bas : l'état de chaque onglet est conservé quand on en change.
@@ -256,5 +277,10 @@ class MainActivity : ComponentActivity() {
             )
         }
         }
+    }
+
+    companion object {
+        const val ACTION_CUISINER = "com.popote.CUISINER"
+        const val EXTRA_RECETTE = "recette"
     }
 }

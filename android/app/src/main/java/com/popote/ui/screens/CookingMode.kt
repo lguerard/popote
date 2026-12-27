@@ -2,11 +2,12 @@ package com.popote.ui.screens
 
 import com.popote.data.tr
 import com.popote.data.pluriel
-import android.content.Context
-import android.media.AudioManager
-import android.media.ToneGenerator
-import android.os.VibrationEffect
-import android.os.Vibrator
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.popote.data.Ingredient
+import com.popote.data.Minuteurs
 import com.popote.data.Recipe
 import com.popote.ui.components.Stars
 import com.popote.ui.components.formatSeconds
@@ -56,34 +58,8 @@ import com.popote.ui.components.ingredientsParEtape
 import com.popote.ui.components.sectionStart
 import com.popote.ui.components.RecipePartTitle
 import com.popote.ui.components.parseStepSeconds
-import java.io.Serializable
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
-
-/** Minuteur calculé depuis son heure de fin : juste même si l'appli passe en arrière-plan. */
-private data class CookTimer(
-    val id: Long,
-    val label: String,
-    val total: Int,
-    val endsAt: Long?,      // null = en pause
-    val remaining: Int,     // secondes restantes quand en pause
-    val done: Boolean = false,
-) : Serializable {
-    fun remainingAt(now: Long): Int =
-        if (endsAt != null) (((endsAt - now) + 999) / 1000).toInt().coerceAtLeast(0) else remaining
-}
-
-private fun alarm(context: Context) {
-    try {
-        ToneGenerator(AudioManager.STREAM_ALARM, 100)
-            .startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 1500)
-    } catch (_: Exception) { }
-    try {
-        @Suppress("DEPRECATION")
-        val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-        vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400, 200, 400), -1))
-    } catch (_: Exception) { }
-}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -104,9 +80,8 @@ fun CookingModeOverlay(
     var showAllIngredients by rememberSaveable { mutableStateOf(false) }
     var finished by rememberSaveable { mutableStateOf(false) }
     var finalRating by rememberSaveable { mutableStateOf<Int?>(null) }
-    val timers = rememberSaveable(saver = listSaver({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf<CookTimer>() }
+    val timers by Minuteurs.liste.collectAsState()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var nextId by rememberSaveable { mutableLongStateOf(1L) }
 
     val steps = recipe.steps
     val pageCount = steps.size + offset
@@ -118,21 +93,26 @@ fun CookingModeOverlay(
     val servings = recipe.servings?.let { (it * scale).roundToInt() }
     fun toggleReady(i: Int) { if (i in ready) ready.remove(i) else ready.add(i) }
 
-    // Tic d'horloge tant qu'un minuteur tourne ; sonne à la fin de chacun.
-    val anyRunning = timers.any { it.endsAt != null }
+    // Tic d'horloge tant qu'un minuteur tourne. La sonnerie vient d'Android
+    // (Minuteurs) ; verifier() ne la rattrape que si le réveil a du retard.
+    LaunchedEffect(Unit) { Minuteurs.charger(context) }
+    val anyRunning = timers.any { it.fin != null }
     LaunchedEffect(anyRunning) {
         while (anyRunning) {
             now = System.currentTimeMillis()
-            val ended = timers.indices.filter { timers[it].endsAt != null && timers[it].remainingAt(now) == 0 }
-            ended.forEach { i -> timers[i] = timers[i].copy(endsAt = null, remaining = 0, done = true) }
-            if (ended.isNotEmpty()) alarm(context)
-            if (timers.none { it.endsAt != null }) break
+            Minuteurs.verifier(context)
             delay(500)
         }
     }
 
+    // Demandée au premier minuteur : c'est là qu'on comprend à quoi elle sert.
+    val notifier = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { oui -> if (oui) Minuteurs.montrerEnCours(context) }
     fun startTimer(label: String, seconds: Int) {
-        timers.add(CookTimer(nextId++, label, seconds, System.currentTimeMillis() + seconds * 1000L, seconds))
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) notifier.launch(Manifest.permission.POST_NOTIFICATIONS)
+        Minuteurs.lancer(context, recipe.id, recipe.title, label, seconds)
+        now = System.currentTimeMillis()
     }
 
     // Le décor du site : la cuisine se réchauffe d'étape en étape et les
@@ -218,27 +198,23 @@ fun CookingModeOverlay(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                timers.toList().forEachIndexed { i, t ->
-                    val left = t.remainingAt(now)
+                timers.forEach { t ->
+                    val left = t.resteA(now)
+                    // Celui d'une autre recette dit laquelle.
+                    val nom = if (t.recetteId == recipe.id) t.nom else "${t.recette} · ${t.nom}"
                     // Toucher la pastille met en pause ou relance ; la croix la retire.
                     Surface(
-                        onClick = {
-                            timers[i] = when {
-                                t.done -> t
-                                t.endsAt != null -> t.copy(endsAt = null, remaining = left)
-                                else -> t.copy(endsAt = System.currentTimeMillis() + t.remaining * 1000L)
-                            }
-                        },
+                        onClick = { Minuteurs.basculer(context, t.id) },
                         shape = CircleShape,
-                        color = if (t.done) cs.tertiaryContainer else hero.accent,
-                        contentColor = if (t.done) cs.onTertiaryContainer else hero.onAccent,
+                        color = if (t.fini) cs.tertiaryContainer else hero.accent,
+                        contentColor = if (t.fini) cs.onTertiaryContainer else hero.onAccent,
                     ) {
                         Row(Modifier.padding(start = 14.dp, end = 4.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                if (t.done) tr("{0} : prêt !", t.label) else "${t.label} ${formatSeconds(left)}${if (t.endsAt == null) " ⏸" else ""}",
+                                if (t.fini) tr("{0} : prêt !", nom) else "$nom ${formatSeconds(left)}${if (t.fin == null) " ⏸" else ""}",
                                 fontWeight = FontWeight.Bold,
                             )
-                            IconButton(onClick = { timers.removeAt(i) }, modifier = Modifier.size(40.dp)) {
+                            IconButton(onClick = { Minuteurs.retirer(context, t.id) }, modifier = Modifier.size(40.dp)) {
                                 Icon(Icons.Default.Close, tr("Retirer le minuteur"), Modifier.size(16.dp))
                             }
                         }
@@ -369,7 +345,7 @@ fun CookingModeOverlay(
                 }
             },
             confirmButton = {
-                Button(onClick = { finished = false; onCooked(finalRating) }) { Text(tr("Marquer comme cuisinée")) }
+                Button(onClick = { finished = false; Minuteurs.retirerDe(context, recipe.id); onCooked(finalRating) }) { Text(tr("Marquer comme cuisinée")) }
             },
             dismissButton = { TextButton(onClick = { finished = false; onExit() }) { Text(tr("Sortir sans noter")) } },
         )
