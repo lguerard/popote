@@ -120,7 +120,7 @@ export default function Connexion() {
 
         <button
           type="submit" disabled={envoi}
-          className="w-full py-2 rounded-lg bg-orange-600 text-white font-medium hover:bg-orange-700 disabled:opacity-50"
+          className="w-full py-2 rounded-lg bg-orange-600 text-cta-ink font-medium hover:bg-orange-700 disabled:opacity-50"
         >
           {envoi ? t('connexion.wait') : inscription ? t('connexion.requestAccount') : t('connexion.login')}
         </button>

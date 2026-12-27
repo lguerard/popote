@@ -36,7 +36,7 @@ export function Carnets() {
         <input value={nom} onChange={e => setNom(e.target.value)} placeholder={t('carnets.newPlaceholder')}
           className="flex-1 min-w-[12rem] px-3 py-2 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-orange-400" />
         <button disabled={!nom.trim() || create.isPending}
-          className="px-4 py-2 bg-orange-600 text-white rounded-lg disabled:opacity-50">{t('carnets.create')}</button>
+          className="px-4 py-2 bg-orange-600 text-cta-ink rounded-lg disabled:opacity-50">{t('carnets.create')}</button>
       </form>
 
       {isLoading ? (
@@ -110,7 +110,7 @@ export function Carnet() {
             placeholder={t('carnets.descriptionPlaceholder')} rows={2}
             className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm" />
           <div className="flex gap-2">
-            <button disabled={!edition.name.trim()} className="px-4 py-2 bg-orange-600 text-white rounded-lg text-sm disabled:opacity-50">{t('common.save')}</button>
+            <button disabled={!edition.name.trim()} className="px-4 py-2 bg-orange-600 text-cta-ink rounded-lg text-sm disabled:opacity-50">{t('common.save')}</button>
             <button type="button" onClick={() => setEdition(null)} className="px-4 py-2 bg-gray-100 rounded-lg text-sm">{t('common.cancel')}</button>
           </div>
         </form>

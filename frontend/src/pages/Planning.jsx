@@ -85,7 +85,7 @@ export default function Planning() {
         <div className="flex items-center gap-2 flex-wrap">
           <button onClick={() => courses.mutate()} disabled={!plans.length || courses.isPending}
             title={plans.length ? t('planning.shoppingTitle') : t('planning.noMeals')}
-            className="px-3 py-1.5 bg-orange-600 text-white rounded-lg text-sm hover:bg-orange-700 disabled:opacity-40">
+            className="px-3 py-1.5 bg-orange-600 text-cta-ink rounded-lg text-sm hover:bg-orange-700 disabled:opacity-40">
             {courses.isPending ? t('modifier.generating') : t('planning.weekShopping')}
           </button>
           <button onClick={() => setWeekOffset(w => w - 1)} className="px-3 py-1.5 bg-white border border-gray-200 rounded-lg hover:border-orange-300">←</button>
@@ -128,7 +128,8 @@ export default function Planning() {
                             <p className="font-medium text-gray-800 line-clamp-2">{plan.recipe_title}</p>
                             <button
                               onClick={() => removeMutation.mutate(plan.id)}
-                              className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 text-xs"
+                              title={t('courses.remove')} aria-label={t('courses.remove')}
+                              className="absolute top-0 right-0 min-w-8 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus:opacity-100 text-red-400 text-xl"
                             >×</button>
                           </div>
                         ))}

@@ -5,17 +5,20 @@ import { useAssistant } from '../assistant/Assistant'
 import { useAuth } from '../auth'
 import { libelleCategorie } from '../i18n'
 import { largeurs } from '../accueilBlocs'
+import { libelle, premiereEtape } from '../ingredients'
+import Cuisine, { DessinIngredient } from './Cuisine'
 import { contenuAffiche, DELAI_RELECTURE_TRADUCTION } from '../contenuRecette'
 
 // Dates locales au format AAAA-MM-JJ (celles du planning).
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 /**
- * Haut de l'accueil, en tuiles : le repas prévu aujourd'hui, les dîners des
- * 7 prochains jours, les courses et une idée à demander à l'assistant.
+ * Haut de l'accueil : le repas prévu aujourd'hui dans la cuisine, bord à
+ * bord, puis ses ingrédients, les dîners des 7 prochains jours, les courses
+ * et une idée à demander à l'assistant. `outils` : bouton placé sur le décor.
  * Seuls les blocs de `affiches` sont montrés, et leurs données chargées.
  */
-export default function Tableau({ affiches }) {
+export default function Tableau({ affiches, outils }) {
   const { ouvrir, setDraft } = useAssistant()
   const { t, lang } = useAuth()
   const weekday = (d) => d.toLocaleDateString(t('common.locale'), { weekday: 'long' })
@@ -28,7 +31,7 @@ export default function Tableau({ affiches }) {
   const from = iso(days[0])
   const to = iso(days[6])
 
-  const { data: plans = [] } = useQuery({
+  const { data: plans = [], isPending: planEnCours } = useQuery({
     queryKey: ['meal-plans', { from, to }],
     queryFn: () => getMealPlans({ date_from: from, date_to: to }),
     enabled: ['soir', 'semaine', 'assistant'].some(b => affiches.has(b)),
@@ -61,98 +64,104 @@ export default function Tableau({ affiches }) {
   const total = (recipe?.prep_time || 0) + (recipe?.cook_time || 0)
 
   if (!affiches.size) return null
-  const largeur = largeurs(affiches)
+  const ingredients = recipe?.ingredients || []
+  const montres = new Set(affiches)
+  if (!ingredients.length) montres.delete('soir')
+  const largeur = largeurs(montres)
+
+  // Sur l'étagère : les ingrédients dans l'ordre où la recette s'en sert.
+  const rangs = premiereEtape(ingredients, recipe?.steps || []).map(e => (e < 0 ? 999 : e))
+  const etagere = ingredients.map((ing, i) => [rangs[i], ing.name]).sort((a, b) => a[0] - b[0])
+    .slice(0, 6).map(([, nom]) => ({ nom, dedans: false }))
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-10">
-      {/* Ce soir */}
-      {affiches.has('soir') && <section aria-label={t('tableau.plannedMeal')} className={`${largeur.soir} lg:row-span-2 relative overflow-hidden rounded-[32px] bg-[#2B1608] text-white p-7 flex flex-col gap-4 min-h-[340px]`}>
-        <div aria-hidden="true" className="absolute -right-10 -top-10 w-36 h-36 sm:-right-12 sm:-top-12 sm:w-64 sm:h-64 rounded-full bg-[#3D2213] p-3 sm:p-5">
-          {(recipe?.thumbnail_url || plan?.recipe_thumbnail) ? (
-            <img src={recipe?.thumbnail_url || plan?.recipe_thumbnail} alt="" className="w-full h-full rounded-full object-cover" />
-          ) : (
-            <div className="w-full h-full rounded-full bg-[#E8762B]" />
+    <>
+      {affiches.has('soir') && (
+        <section aria-label={t('tableau.plannedMeal')} className="heros">
+          <Cuisine ingredients={etagere} feu={plan ? 0.6 : 0} vapeur={plan ? 0.3 : 0} />
+          <div className="relative z-10 h-full max-w-7xl mx-auto px-4 pt-20 lg:pt-28 pb-6 flex flex-col">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="font-semibold text-gray-600">
+                  {plan && plan.meal_type === 'déjeuner' ? t('tableau.lunchBadge') : plan ? t('tableau.dinnerBadge') : t('tableau.tonight')}
+                </p>
+                <h1 className="mt-1 font-display text-4xl font-semibold max-w-[16em] line-clamp-3">
+                  {plan ? recipe?.title || plan.recipe_title : planEnCours ? '…' : t('tableau.nothingPlanned')}
+                </h1>
+                <p className="mt-2 max-w-[40ch] text-gray-600">
+                  {plan
+                    ? [total > 0 && `${total} min`, recipe?.servings && t('tableau.servings', { n: recipe.servings }), recipe?.category && libelleCategorie(lang, recipe.category)]
+                      .filter(Boolean).join(' · ')
+                    : !planEnCours && t('tableau.nothingPlannedHint')}
+                </p>
+              </div>
+              {outils}
+            </div>
+            <div className="mt-auto flex justify-center gap-2">
+              {plan ? (
+                <>
+                  <Link to={`/recettes/${plan.recipe_id}/cuisine`} className="btn-cta">
+                    <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+                    {t('tableau.startCooking')}
+                  </Link>
+                  <Link to={`/recettes/${plan.recipe_id}`} className="btn-verre">{t('tableau.seeRecipe')}</Link>
+                </>
+              ) : !planEnCours && (
+                <>
+                  <button onClick={() => demander(t('tableau.askTonight'))} className="btn-cta">{t('tableau.anIdea')}</button>
+                  <Link to="/planning" className="btn-verre">{t('tableau.plan')}</Link>
+                </>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+
+    <div className={`grid grid-cols-1 lg:grid-cols-12 gap-6 mb-12 ${affiches.has('soir') ? 'mt-6' : ''}`}>
+      {/* Ingrédients du repas prévu */}
+      {montres.has('soir') && <section aria-label={t('tableau.ingredients')} className={`${largeur.soir} panneau`}>
+        <div className="flex items-center justify-between gap-4 mb-2">
+          <h2 className="text-xl font-semibold">{t('tableau.ingredients')}</h2>
+          {(recipe?.thumbnail_url || plan?.recipe_thumbnail) && (
+            <img src={recipe?.thumbnail_url || plan?.recipe_thumbnail} alt="" className="w-16 h-16 -my-2 rounded-full object-cover" />
           )}
         </div>
-        <span className="self-start text-xs font-extrabold tracking-wider uppercase bg-orange-300 text-[#431407] px-3 py-1.5 rounded-full relative">
-          {plan ? (plan.meal_type === 'déjeuner' ? t('tableau.lunchBadge') : t('tableau.dinnerBadge')) : t('tableau.tonight')}
-        </span>
-        {plan ? (
-          <>
-            <div className="relative max-w-md pr-20 sm:pr-0">
-              <h2 className="font-display text-4xl sm:text-5xl font-extrabold leading-none tracking-tight">
-                {recipe?.title || plan.recipe_title}
-              </h2>
-              <p className="mt-2 text-orange-100/90">
-                {[total > 0 && `${total} min`, recipe?.servings && t('tableau.servings', { n: recipe.servings }), recipe?.category && libelleCategorie(lang, recipe.category)]
-                  .filter(Boolean).join(' · ')}
-              </p>
-            </div>
-            {recipe?.ingredients?.length > 0 && (
-              <ul className="relative flex flex-wrap gap-2">
-                {recipe.ingredients.slice(0, 3).map((ing, i) => (
-                  <li key={i} className="h-9 flex items-center rounded-full bg-[#3D2213] px-4 text-sm font-bold">
-                    {[ing.quantity, ing.unit, ing.name].filter(Boolean).join(' ')}
-                  </li>
-                ))}
-                {recipe.ingredients.length > 3 && (
-                  <li className="h-9 flex items-center rounded-full bg-[#3D2213] px-4 text-sm font-bold">
-                    {t(recipe.ingredients.length - 3 > 1 ? 'tableau.moreMany' : 'tableau.moreOne', { n: recipe.ingredients.length - 3 })}
-                  </li>
-                )}
-              </ul>
-            )}
-            <div className="relative mt-auto flex flex-wrap gap-3">
-              <Link to={`/recettes/${plan.recipe_id}/cuisine`}
-                className="h-14 inline-flex items-center rounded-full bg-orange-300 text-[#431407] px-7 text-lg font-black hover:bg-orange-200 transition-colors">
-                {t('tableau.startCooking')}
-              </Link>
-              <Link to={`/recettes/${plan.recipe_id}`}
-                className="h-14 inline-flex items-center rounded-full border-2 border-white/30 px-6 font-bold hover:border-white/60 transition-colors">
-                {t('tableau.seeRecipe')}
-              </Link>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="relative max-w-md pr-20 sm:pr-0">
-              <h2 className="font-display text-4xl font-extrabold leading-none tracking-tight">{t('tableau.nothingPlanned')}</h2>
-              <p className="mt-3 text-orange-100/90">{t('tableau.nothingPlannedHint')}</p>
-            </div>
-            <div className="relative mt-auto flex flex-wrap gap-3">
-              <button onClick={() => demander(t('tableau.askTonight'))}
-                className="h-14 inline-flex items-center rounded-full bg-orange-300 text-[#431407] px-7 text-lg font-black hover:bg-orange-200 transition-colors">
-                {t('tableau.anIdea')}
-              </button>
-              <Link to="/planning"
-                className="h-14 inline-flex items-center rounded-full border-2 border-white/30 px-6 font-bold hover:border-white/60 transition-colors">
-                {t('tableau.plan')}
-              </Link>
-            </div>
-          </>
+        <ul className="grid sm:grid-cols-2 sm:gap-x-6">
+          {ingredients.slice(0, 10).map((ing, i) => (
+            <li key={i} className="flex items-center gap-3 min-h-14 border-t border-white/10">
+              <DessinIngredient nom={ing.name} />
+              <span className="flex-1 font-semibold">{ing.name}</span>
+              <span className="text-gray-600 text-right">{libelle({ ...ing, name: '' })}</span>
+            </li>
+          ))}
+        </ul>
+        {ingredients.length > 10 && (
+          <Link to={`/recettes/${plan.recipe_id}`} className="mt-2 h-11 inline-flex items-center font-semibold text-orange-600 hover:underline">
+            {t(ingredients.length - 10 > 1 ? 'tableau.moreMany' : 'tableau.moreOne', { n: ingredients.length - 10 })}
+          </Link>
         )}
       </section>}
 
       {/* Dîners de la semaine */}
-      {affiches.has('semaine') && <section aria-label={t('tableau.weekDinners')} className={`${largeur.semaine} lg:row-span-2 rounded-[32px] bg-sky-100 text-[#13223F] p-6 flex flex-col gap-3`}>
+      {affiches.has('semaine') && <section aria-label={t('tableau.weekDinners')} className={`${largeur.semaine} panneau flex flex-col gap-2`}>
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="font-extrabold">{t('tableau.weekDinners')}</h2>
-          <Link to="/planning" className="text-sm font-bold text-[#1F3A6B] hover:underline">{t('nav.planning')}</Link>
+          <h2 className="text-xl font-semibold">{t('tableau.weekDinners')}</h2>
+          <Link to="/planning" className="h-11 -my-3 inline-flex items-center font-semibold text-orange-600 hover:underline">{t('nav.planning')}</Link>
         </div>
-        <ul className="flex flex-col gap-1.5">
+        <ul className="flex flex-col gap-2">
           {days.map(d => {
             const dinner = plans.find(p => p.date === iso(d) && p.meal_type === 'dîner')
             return (
               <li key={iso(d)} className="flex items-center gap-3 min-h-11">
-                <span className="w-10 text-sm font-extrabold uppercase">{t(`tableau.day${d.getDay()}`)}</span>
+                <span className={`w-12 h-12 flex-shrink-0 grid place-items-center rounded-xl text-sm font-bold ${iso(d) === from ? 'bg-cta text-cta-ink' : 'bg-white/10'}`}>{t(`tableau.day${d.getDay()}`)}</span>
                 {dinner ? (
                   <Link to={`/recettes/${dinner.recipe_id}`}
-                    className="flex-1 min-h-10 flex items-center rounded-xl bg-white px-3.5 text-[15px] font-bold hover:bg-sky-50 truncate">
+                    className="flex-1 min-w-0 min-h-12 flex items-center font-semibold hover:underline">
                     {dinner.recipe_title || t('tableau.recipe')}
                   </Link>
                 ) : (
                   <button onClick={() => demander(t('tableau.askDinnerFor', { day: weekday(d) }))}
-                    className="flex-1 min-h-10 flex items-center rounded-xl border-2 border-dashed border-sky-400/70 px-3.5 text-[15px] font-bold text-[#1F3A6B] hover:bg-white/60 text-left">
+                    className="flex-1 min-h-12 flex items-center text-left text-gray-500 hover:text-orange-600">
                     {t('tableau.freeSuggest')}
                   </button>
                 )}
@@ -163,32 +172,32 @@ export default function Tableau({ affiches }) {
       </section>}
 
       {/* Courses */}
-      {affiches.has('courses') && <Link to="/courses" aria-label={t('tableau.shoppingList')} className={`${largeur.bas} rounded-[32px] bg-amber-100 text-[#3D2E00] p-6 flex flex-col gap-3 hover:bg-amber-200/70 transition-colors`}>
-        <h2 className="font-extrabold">{t('nav.shopping')}</h2>
-        <span className="font-display text-4xl font-extrabold leading-none tracking-tight">
+      {affiches.has('courses') && <Link to="/courses" aria-label={t('tableau.shoppingList')} className={`${largeur.bas} panneau flex flex-col gap-3`}>
+        <h2 className="text-xl font-semibold">{t('nav.shopping')}</h2>
+        <span className="font-display text-4xl font-semibold">
           {items.length === 0 ? t('tableau.emptyList') : left === 0 ? t('tableau.allPicked') : t('tableau.toPick', { n: left })}
         </span>
         {items.length > 0 && (
-          <div className="h-2.5 rounded-full bg-amber-200 overflow-hidden" aria-hidden="true">
-            <div className="h-full rounded-full bg-[#3D2E00]" style={{ width: `${Math.round(done / items.length * 100)}%` }} />
+          <div className="h-2 rounded-full bg-white/10 overflow-hidden" aria-hidden="true">
+            <div className="h-full rounded-full bg-green-500" style={{ width: `${Math.round(done / items.length * 100)}%` }} />
           </div>
         )}
-        <p className="text-sm font-semibold">
+        <p className="text-gray-600">
           {items.length > 0 ? t('tableau.inCart', { done, total: items.length }) : t('tableau.addFromPlanning')}
         </p>
       </Link>}
 
       {/* Frigo */}
-      {affiches.has('frigo') && <Link to="/frigo" className={`${largeur.bas} rounded-[32px] bg-white border border-orange-100 p-6 flex flex-col gap-3 hover:border-orange-300 transition-colors`}>
-        <h2 className="font-extrabold">{t('nav.fridge')}</h2>
-        <p className="font-display text-2xl font-extrabold leading-tight">{t('tableau.fridgeQuestion')}</p>
-        <span className="mt-auto text-sm font-bold text-orange-700">{t('tableau.pickIngredients')}</span>
+      {affiches.has('frigo') && <Link to="/frigo" className={`${largeur.bas} panneau flex flex-col gap-3`}>
+        <h2 className="text-xl font-semibold">{t('nav.fridge')}</h2>
+        <p className="text-gray-600">{t('tableau.fridgeQuestion')}</p>
+        <span className="mt-auto h-11 inline-flex items-center font-semibold text-orange-600">{t('tableau.pickIngredients')}</span>
       </Link>}
 
       {/* Idée de l'assistant */}
-      {affiches.has('assistant') && <section aria-label={t('tableau.assistantIdea')} className={`${largeur.bas} rounded-[32px] bg-green-100 text-[#17301A] p-6 flex flex-col gap-3`}>
-        <span className="text-sm font-extrabold uppercase tracking-wider">{t('tableau.idea')}</span>
-        <p className="text-lg font-bold leading-snug">
+      {affiches.has('assistant') && <section aria-label={t('tableau.assistantIdea')} className={`${largeur.bas} panneau flex flex-col gap-3`}>
+        <h2 className="text-xl font-semibold">{t('tableau.idea')}</h2>
+        <p className="text-gray-600">
           {firstFree
             ? t('tableau.dayIsFree', { day: iso(firstFree) === from ? t('tableau.tonight') : weekday(firstFree).replace(/^./, c => c.toUpperCase()) })
             : t('tableau.weekFull')}
@@ -197,10 +206,11 @@ export default function Tableau({ affiches }) {
           onClick={() => demander(firstFree
             ? t('tableau.askDinnerAndPlan', { day: weekday(firstFree) })
             : t('tableau.askWeekShopping'))}
-          className="mt-auto self-start h-11 inline-flex items-center rounded-full bg-[#17301A] text-white px-5 font-bold hover:bg-[#24482a] transition-colors">
+          className="mt-auto self-start h-12 inline-flex items-center rounded-full bg-white/10 px-6 font-semibold hover:bg-white/20 transition-colors">
           {t('tableau.askAssistant')}
         </button>
       </section>}
     </div>
+    </>
   )
 }

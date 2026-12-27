@@ -117,25 +117,27 @@ export default function Accueil() {
 
   return (
     <div>
-      <div className="mb-6 flex items-end justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-gray-500 first-letter:uppercase">
-            {new Date().toLocaleDateString(t('common.locale'), { weekday: 'long', day: 'numeric', month: 'long' })}
-          </p>
-          <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-gray-900">{t('accueil.headline')}</h1>
+      {!blocs.has('soir') && (
+        <div className="mb-6 flex items-end justify-between gap-4">
+          <div>
+            <p className="font-semibold text-gray-600 first-letter:uppercase">
+              {new Date().toLocaleDateString(t('common.locale'), { weekday: 'long', day: 'numeric', month: 'long' })}
+            </p>
+            <h1 className="font-display text-4xl font-semibold">{t('accueil.headline')}</h1>
+          </div>
+          <PersonnaliserAccueil affiches={blocs} onBasculer={basculer} />
         </div>
-        <PersonnaliserAccueil affiches={blocs} onBasculer={basculer} />
-      </div>
+      )}
 
-      <Tableau affiches={blocs} />
+      <Tableau affiches={blocs} outils={<PersonnaliserAccueil affiches={blocs} onBasculer={basculer} />} />
 
       <div className="mb-4 flex items-end justify-between gap-3 flex-wrap">
         <div>
-          <h2 className="font-display text-3xl font-extrabold tracking-tight text-gray-900">{t('accueil.recipes')}</h2>
+          <h2 className="font-display text-4xl font-semibold">{t('accueil.recipes')}</h2>
           <p className="text-gray-500 text-sm">{t(recipes.length !== 1 ? 'accueil.countMany' : 'accueil.countOne', { n: recipes.length })}</p>
         </div>
         <Link to="/ajouter"
-          className="h-12 inline-flex items-center gap-2 rounded-full bg-orange-700 text-white px-5 font-extrabold hover:bg-orange-800 transition-colors">
+          className="h-12 inline-flex items-center gap-2 rounded-full bg-cta text-cta-ink px-6 font-bold hover:bg-orange-300 transition-colors">
           {t('accueil.import')}
         </Link>
       </div>
@@ -148,7 +150,7 @@ export default function Accueil() {
           value={search}
           onChange={(e) => handleSearch(e.target.value)}
           aria-label={t('accueil.searchLabel')}
-          className="w-full max-w-lg h-12 px-5 rounded-full border-0 bg-orange-100/70 placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-orange-400"
+          className="w-full max-w-lg h-12 px-6 rounded-full border-0 bg-gray-100 placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-orange-400"
         />
         {tag && (
           <div className="mt-3">
@@ -174,8 +176,8 @@ export default function Accueil() {
             aria-pressed={category === cat.value}
             className={`flex-shrink-0 flex items-center gap-1.5 h-11 px-4 rounded-full text-sm font-bold transition-colors ${
               category === cat.value
-                ? 'bg-[#2B1608] text-white'
-                : 'bg-white text-gray-700 border-2 border-orange-100 hover:border-orange-300'
+                ? 'bg-ink text-nuit'
+                : 'bg-gray-100 hover:bg-gray-200'
             }`}
           >
             <span>{cat.emoji}</span>
@@ -186,45 +188,45 @@ export default function Accueil() {
 
       {/* Filtres secondaires */}
       <div className="mb-6 flex flex-wrap gap-3 items-center">
-        <div className="flex gap-1.5">
+        <div className="flex gap-2 max-w-full overflow-x-auto scrollbar-hide">
           {TIME_FILTERS.map((f) => (
             <button
               key={f.value ?? 'all'}
               onClick={() => setMaxTime(f.value)}
-              className={`h-9 px-3.5 rounded-full text-xs font-bold transition-colors ${
+              className={`h-11 px-4 flex-shrink-0 rounded-full text-sm font-semibold transition-colors ${
                 maxTime === f.value
-                  ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                  : 'bg-white text-gray-500 border border-gray-200 hover:border-amber-200'
+                  ? 'bg-ink text-nuit'
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
               }`}
             >
               ⏱ {t(f.label)}
             </button>
           ))}
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex gap-2 max-w-full overflow-x-auto scrollbar-hide">
           {SOURCE_FILTERS.map((s) => (
             <button
               key={s.value ?? 'all'}
               onClick={() => setSourceType(s.value)}
-              className={`h-9 px-3.5 rounded-full text-xs font-bold transition-colors ${
+              className={`h-11 px-4 flex-shrink-0 rounded-full text-sm font-semibold transition-colors ${
                 sourceType === s.value
-                  ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                  : 'bg-white text-gray-500 border border-gray-200 hover:border-blue-200'
+                  ? 'bg-ink text-nuit'
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
               }`}
             >
               {s.emoji} {t(s.label)}
             </button>
           ))}
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex gap-2 max-w-full overflow-x-auto scrollbar-hide">
           {HISTORY_FILTERS.map((h) => (
             <button
               key={h.value ?? 'all'}
               onClick={() => setHistory(h.value)}
-              className={`h-9 px-3.5 rounded-full text-xs font-bold transition-colors ${
+              className={`h-11 px-4 flex-shrink-0 rounded-full text-sm font-semibold transition-colors ${
                 history === h.value
-                  ? 'bg-green-50 text-green-700 border border-green-200'
-                  : 'bg-white text-gray-500 border border-gray-200 hover:border-green-200'
+                  ? 'bg-ink text-nuit'
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
               }`}
             >
               {t(h.label)}
@@ -232,13 +234,13 @@ export default function Accueil() {
           ))}
         </div>
         <select value={sort} onChange={(e) => setSort(e.target.value)}
-          className="px-2 py-1 rounded-lg text-xs border border-gray-200 bg-white text-gray-600">
+          className="h-11 px-4 rounded-full text-sm font-semibold bg-gray-100 text-gray-600">
           {SORTS.map(o => <option key={o.value} value={o.value}>↕ {t(o.label)}</option>)}
         </select>
         {activeFilters > 0 && (
           <button
             onClick={() => { setCategory(null); setMaxTime(null); setSourceType(null); setHistory(null); if (tag) clearTag() }}
-            className="text-xs text-red-500 hover:text-red-700 underline"
+            className="h-11 text-sm font-semibold text-red-500 underline"
           >
             {t('accueil.reset', { n: activeFilters })}
           </button>
@@ -248,15 +250,15 @@ export default function Accueil() {
       {idees.length > 0 && !debouncedSearch && [tag, category, maxTime, sourceType, history].every(v => !v) && (
         <section className="mb-8">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="font-semibold text-gray-800">{t('accueil.discover')}</h2>
-            <button onClick={() => setHistory('never_cooked')} className="text-xs text-orange-600 hover:underline">
+            <h2 className="text-xl font-semibold">{t('accueil.discover')}</h2>
+            <button onClick={() => setHistory('never_cooked')} className="h-11 font-semibold text-orange-600 hover:underline">
               {t('accueil.seeAll', { n: jamais.length })}
             </button>
           </div>
           <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide">
             {idees.map(r => (
               <Link key={r.id} to={`/recettes/${r.id}`}
-                className="flex-shrink-0 w-40 bg-white rounded-xl shadow-sm hover:shadow-md overflow-hidden group">
+                className="flex-shrink-0 w-40 glass rounded-2xl overflow-hidden group">
                 <div className="aspect-video bg-orange-50 flex items-center justify-center text-3xl overflow-hidden">
                   {r.thumbnail_url ? <img src={r.thumbnail_url} alt="" className="w-full h-full object-cover" /> : '🍽️'}
                 </div>

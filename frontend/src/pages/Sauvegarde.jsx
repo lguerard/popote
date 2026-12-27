@@ -61,7 +61,7 @@ export default function Sauvegarde() {
       <section className="p-4 bg-white rounded-xl border border-gray-100 space-y-3">
         <h2 className="font-semibold text-gray-800">{t('sauvegarde.download')}</h2>
         <button onClick={telecharger} disabled={export_.enCours}
-          className="px-4 py-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white rounded-lg text-sm font-medium">
+          className="px-4 py-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-cta-ink rounded-lg text-sm font-medium">
           {export_.enCours ? t('sauvegarde.preparing') : t('sauvegarde.downloadButton')}
         </button>
         {export_.erreur && <p className="text-sm text-red-600">{export_.erreur}</p>}

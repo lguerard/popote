@@ -37,7 +37,7 @@ export default function ChoixCarnets({ recipeId }) {
           {collections.map(c => (
             <button key={c.id} onClick={() => toggle.mutate(c)}
               className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${
-                c.contains_recipe ? 'bg-orange-600 border-orange-600 text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-orange-300'
+                c.contains_recipe ? 'bg-orange-600 border-orange-600 text-cta-ink' : 'bg-white border-gray-200 text-gray-600 hover:border-orange-300'
               }`}>
               {c.contains_recipe ? '✓ ' : ''}{c.emoji} {c.name}
             </button>

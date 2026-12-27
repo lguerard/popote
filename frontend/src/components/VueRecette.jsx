@@ -46,7 +46,7 @@ export default function VueRecette({ recipe }) {
               <Fragment key={i}>
               {sectionStart(recipe.steps, i) && <SectionTitle className="pt-2">{step.section}</SectionTitle>}
               <li className="flex gap-4">
-                <span className="flex-shrink-0 w-8 h-8 bg-orange-600 text-white rounded-full flex items-center justify-center font-bold text-sm">
+                <span className="flex-shrink-0 w-8 h-8 bg-orange-600 text-cta-ink rounded-full flex items-center justify-center font-bold text-sm">
                   {step.order || i + 1}
                 </span>
                 <p className="text-gray-700 flex-1">{step.text}</p>

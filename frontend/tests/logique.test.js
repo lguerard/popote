@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { BLOCS, basculerBloc, enregistrerBlocs, largeurs, lireBlocs } from '../src/accueilBlocs'
 import { contenuAffiche } from '../src/contenuRecette'
 import { cles, translate } from '../src/i18n'
+import { dessin, ingredientsEtape, premiereEtape } from '../src/ingredients'
 import { fromRows, toRows } from '../src/lignesRecette'
 
 beforeEach(() => localStorage.clear())
@@ -51,4 +52,30 @@ it('contenuAffiche montre la traduction sans toucher à l’original', () => {
   expect(contenuAffiche(recette)).toMatchObject({ title: 'Tart', tags: ['easy'] })
   expect(recette.title).toBe('Tarte')
   expect(contenuAffiche({ title: 'Tarte' }).title).toBe('Tarte')
+})
+
+describe('ingrédients et étapes', () => {
+  const ingredients = [
+    { name: 'oignons', quantity: '2' }, { name: 'gousse d’ail', quantity: '1' }, { name: 'pois chiches' },
+    { name: 'lait de coco' }, { name: 'Épinards frais' }, { name: 'sel' },
+  ]
+  const steps = [
+    { text: 'Fais revenir l’oignon émincé et l’ail.' },
+    { text: 'Ajoute les pois chiches et le lait de coco. Sale.' },
+    { text: 'Hors du feu, ajoute les épinards.' },
+  ]
+  it('retrouve à quelle étape sert chaque ingrédient', () =>
+    expect(premiereEtape(ingredients, steps)).toEqual([0, 0, 1, 1, 2, -1]))
+  it('cite les ingrédients d’une étape', () => expect(ingredientsEtape(ingredients, steps[1].text)).toEqual([2, 3]))
+  it('accepte une recette vide', () => {
+    expect(premiereEtape()).toEqual([])
+    expect(ingredientsEtape(undefined, undefined)).toEqual([])
+  })
+  it('choisit le dessin, en français et en anglais', () => {
+    const attendus = {
+      'lait de coco': 'conserve', 'lait demi-écrémé': 'lait', 'pommes de terre': 'patate', pomme: 'tomate', 'œufs': 'oeuf',
+      eggplant: 'bocal', 'red onion': 'oignon', 'bell pepper': 'tomate', 'black pepper': 'epice', 'huile d’olive': 'huile', riz: 'sac', câpres: 'bocal',
+    }
+    for (const [nom, attendu] of Object.entries(attendus)) expect(dessin(nom), nom).toBe(attendu)
+  })
 })

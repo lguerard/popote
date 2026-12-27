@@ -1,10 +1,12 @@
-import { Fragment, useState, useEffect, useRef, useCallback } from 'react'
+import { Fragment, useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRecipe, trackCookingMode, markCooked } from '../api'
 import { parseStepTime, formatTime } from '../components/Timer'
 import { sectionStart, SectionTitle } from '../components/Sections'
 import Etoiles from '../components/Etoiles'
+import Cuisine from '../components/Cuisine'
+import { ingredientsEtape, libelle, premiereEtape } from '../ingredients'
 import { useAuth } from '../auth'
 import { contenuAffiche, DELAI_RELECTURE_TRADUCTION } from '../contenuRecette'
 
@@ -233,144 +235,153 @@ export default function ModeCuisine() {
     }
   }
 
+  // L'étagère : les ingrédients dans l'ordre où la recette s'en sert. Ceux
+  // qu'aucune étape ne cite restent dans la liste, pas sur l'étagère.
+  const etagere = useMemo(() => {
+    const ingredients = recipe?.ingredients || []
+    const rangs = premiereEtape(ingredients, recipe?.steps || [])
+    return ingredients.map((ing, i) => ({ nom: ing.name, etape: rangs[i] }))
+      .filter(x => x.etape >= 0).sort((a, b) => a.etape - b.etape)
+  }, [recipe?.ingredients, recipe?.steps])
+
   if (isError) return (
-    <div className="fixed inset-0 bg-gray-950 text-white flex flex-col items-center justify-center gap-4">
+    <div className="fixed inset-0 z-50 bg-nuit flex flex-col items-center justify-center gap-4">
       <p>{t('cuisine.loadError')}</p>
       <Link to={`/recettes/${id}`} className="text-orange-400 hover:underline">{t('detail.back')}</Link>
     </div>
   )
-  if (!recipe) return <div className="fixed inset-0 bg-gray-950 text-white flex items-center justify-center">{t('common.loading')}</div>
+  if (!recipe) return <div className="fixed inset-0 z-50 bg-nuit flex items-center justify-center">{t('common.loading')}</div>
+
+  const avancement = steps.length > 1 ? stepIdx / (steps.length - 1) : 0
+  const derniere = stepIdx >= steps.length - 1
+  const aAjouter = step ? ingredientsEtape(recipe.ingredients, step.text).map(i => recipe.ingredients[i]) : []
+  const outil = 'h-11 px-4 flex-shrink-0 inline-flex items-center gap-2 rounded-full text-sm font-semibold whitespace-nowrap'
 
   return (
-    <div className="fixed inset-0 bg-gray-950 text-white flex flex-col select-none z-50">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-gray-800">
-        <Link to={`/recettes/${id}`} className="text-gray-400 hover:text-white text-sm flex-shrink-0">{t('cuisine.exit')}</Link>
-        <span className="font-semibold text-lg line-clamp-1 text-center">{recipe.title}</span>
-        <span className="text-gray-400 text-sm flex-shrink-0">{steps.length ? `${stepIdx + 1} / ${steps.length}` : ''}</span>
+    <div className="mode-cuisine fixed inset-0 z-50 bg-nuit flex flex-col select-none overflow-hidden">
+      <div className="absolute inset-0 overflow-hidden" style={{ background: 'linear-gradient(var(--s1) 60%, var(--w) 60%)' }}>
+        <Cuisine lumiere={avancement} vapeur={0.3 + 0.45 * avancement} feu={fin ? 0 : derniere ? 0.3 : 0.6 + 0.4 * avancement}
+          ingredients={etagere.map(({ nom, etape }) => ({ nom, dedans: etape <= stepIdx }))} />
       </div>
 
-      {/* Progress bar */}
-      <div className="h-1 bg-gray-800">
-        <div className="h-1 bg-orange-500 transition-all duration-300"
+      {/* En-tête */}
+      <div className="relative flex items-center gap-2 p-2 sm:px-6">
+        <Link to={`/recettes/${id}`} className={`${outil} glass`}>{t('cuisine.exit')}</Link>
+        <span className="flex-1 min-w-0 font-semibold truncate text-center">{recipe.title}</span>
+        <span className="px-2 text-gray-600 font-semibold flex-shrink-0">{steps.length ? `${stepIdx + 1} / ${steps.length}` : ''}</span>
+      </div>
+      <div className="relative mx-2 sm:mx-6 h-1 rounded-full bg-white/10" aria-hidden="true">
+        <div className="h-1 rounded-full bg-cta transition-all duration-300"
           style={{ width: `${steps.length ? ((stepIdx + 1) / steps.length) * 100 : 0}%` }} />
       </div>
 
-      {/* Barre d'outils : écran, voix, minuteurs */}
-      <div className="flex items-center gap-2 px-4 sm:px-6 py-2 text-xs flex-wrap border-b border-gray-900">
-        <span className={ecranAllume ? 'text-green-400' : 'text-gray-500'} title={t('cuisine.screenOnTitle')}>
-          {ecranAllume ? t('cuisine.screenOn') : t('cuisine.screenMaySleep')}
-        </span>
-        {SpeechRecognition ? (
-          <button onClick={() => setVoix(v => !v)}
-            className={`px-3 py-1 rounded-full font-medium ${voix ? 'bg-red-600 text-white animate-pulse' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`}>
+      {/* Outils : ingrédients, voix, minuteurs, écran */}
+      <div className="relative flex items-center gap-2 px-2 sm:px-6 py-2 overflow-x-auto scrollbar-hide flex-shrink-0">
+        {recipe.ingredients?.length > 0 && (
+          <button onClick={() => setShowIngredients(true)} className={`${outil} glass`}>{t('cuisine.ingredients')}</button>
+        )}
+        {SpeechRecognition && (
+          <button onClick={() => setVoix(v => !v)} aria-pressed={voix}
+            className={`${outil} ${voix ? 'bg-red-600 text-white' : 'glass'}`}>
             🎤 {voix ? t('cuisine.handsFreeOn') : t('cuisine.handsFree')}
           </button>
-        ) : (
-          <span className="text-gray-600">{t('cuisine.voiceUnsupported')}</span>
         )}
-        <button onClick={ajouterManuel} className="px-3 py-1 rounded-full bg-gray-800 text-gray-300 hover:bg-gray-700">{t('cuisine.addTimer')}</button>
-        {voix && (
-          <span className="text-gray-500 truncate">
-            {t('cuisine.voiceHint')}{entendu && t('cuisine.heard', { text: entendu })}
-          </span>
-        )}
+        <button onClick={ajouterManuel} className={`${outil} glass`}>{t('cuisine.addTimer')}</button>
+        <span className={`px-2 text-xs whitespace-nowrap ${ecranAllume ? 'text-green-400' : 'text-gray-600'}`} title={t('cuisine.screenOnTitle')}>
+          {ecranAllume ? t('cuisine.screenOn') : t('cuisine.screenMaySleep')}
+        </span>
+        {!SpeechRecognition && <span className="px-2 text-xs whitespace-nowrap text-gray-600">{t('cuisine.voiceUnsupported')}</span>}
       </div>
+      {voix && (
+        <p className="relative px-4 sm:px-6 text-xs text-gray-600">
+          {t('cuisine.voiceHint')}{entendu && t('cuisine.heard', { text: entendu })}
+        </p>
+      )}
 
       {timers.length > 0 && (
-        <div className="flex gap-2 px-4 sm:px-6 py-2 overflow-x-auto border-b border-gray-900">
-          {timers.map(m => {
-            const r = restant(m)
-            return (
-              <div key={m.id} className={`flex-shrink-0 flex items-center gap-2 pl-3 pr-1 py-1 rounded-full font-mono text-sm ${
-                m.done ? 'bg-green-600 text-white animate-pulse' : m.endsAt ? 'bg-orange-600/20 text-orange-300 border border-orange-600' : 'bg-gray-800 text-gray-400'
-              }`}>
-                <span className="font-sans text-xs opacity-80">{m.label}</span>
-                <span>{m.done ? t('cuisine.ready') : formatTime(r)}</span>
-                {!m.done && (
-                  <button onClick={() => basculer(m.id)} className="px-1 hover:text-white" title={m.endsAt ? t('timer.pause') : t('timer.resume')}>
-                    {m.endsAt ? '⏸' : '▶'}
-                  </button>
-                )}
-                <button onClick={() => retirer(m.id)} className="px-1 hover:text-white" title={t('courses.remove')}>×</button>
-              </div>
-            )
-          })}
+        <div className="relative flex gap-2 px-2 sm:px-6 pb-2 overflow-x-auto scrollbar-hide flex-shrink-0">
+          {timers.map(m => (
+            <div key={m.id} className={`flex-shrink-0 flex items-center gap-2 pl-4 pr-1 h-12 rounded-full font-bold ${
+              m.done ? 'bg-green-600 text-white animate-pulse' : 'glass'
+            }`}>
+              <span className="text-xs font-semibold">{m.label}</span>
+              <span>{m.done ? t('cuisine.ready') : formatTime(restant(m))}</span>
+              {!m.done && (
+                <button onClick={() => basculer(m.id)} className="w-11 h-11" title={m.endsAt ? t('timer.pause') : t('timer.resume')}>
+                  {m.endsAt ? '⏸' : '▶'}
+                </button>
+              )}
+              <button onClick={() => retirer(m.id)} className="w-11 h-11 text-xl" title={t('courses.remove')}>×</button>
+            </div>
+          ))}
         </div>
       )}
 
-      {/* Step */}
-      <div className="flex-1 flex flex-col items-center justify-center px-6 sm:px-8 gap-8 overflow-y-auto">
-        {steps.length === 0 ? (
-          <p className="text-gray-400">{t('cuisine.noSteps')}</p>
-        ) : (
-          <>
-            <div className="w-14 h-14 rounded-full bg-orange-600 flex items-center justify-center text-2xl font-bold">
-              {stepIdx + 1}
-            </div>
-            {step?.section && (
-              <p className="-mb-4 text-sm font-bold uppercase tracking-wide text-orange-300">{step.section}</p>
-            )}
-            <p className="text-2xl md:text-3xl text-center leading-relaxed max-w-3xl font-medium">{step?.text}</p>
-            {timerSec && (
-              <button onClick={() => actions.current.timer()}
-                className="px-5 py-2 rounded-full bg-gray-800 hover:bg-gray-700 text-orange-300 font-mono">
-                {t('cuisine.startTimer', { time: formatTime(timerSec) })}
-              </button>
-            )}
-          </>
-        )}
+      {/* L'étape, au-dessus de l'étagère */}
+      <div className="relative flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 pt-4 pb-8 [mask-image:linear-gradient(#000_calc(100%-32px),transparent)] [@media(min-height:641px)]:mb-[calc(max(528px,37.5vw)*.54-40px)]" aria-live="polite">
+        <div className="max-w-3xl mx-auto sm:text-center">
+          {steps.length === 0 ? <p className="text-gray-600">{t('cuisine.noSteps')}</p> : (
+            <>
+              <p className="font-semibold text-gray-600">
+                {t('cuisine.stepOf', { n: stepIdx + 1, total: steps.length })}{step?.section && ` · ${step.section}`}
+              </p>
+              <p className="mt-2 text-2xl lg:text-4xl lg:leading-[48px] font-semibold">{step?.text}</p>
+              {aAjouter.length > 0 && (
+                <ul className="mt-4 flex flex-wrap gap-2 sm:justify-center">
+                  {aAjouter.map((ing, i) => <li key={i} className="glass rounded-full px-4 py-2 text-sm font-semibold">{libelle(ing)}</li>)}
+                </ul>
+              )}
+            </>
+          )}
+        </div>
       </div>
 
-      {recipe.ingredients?.length > 0 && (
-        <details open={showIngredients} onToggle={e => setShowIngredients(e.currentTarget.open)} className="mx-6 mb-4">
-          <summary className="text-sm text-gray-400 cursor-pointer select-none">{t('cuisine.ingredients')}</summary>
-          <ul className="mt-2 grid grid-cols-2 gap-1 text-sm text-gray-300 max-h-40 overflow-y-auto">
-            {recipe.ingredients.map((ing, i) => (
-              <Fragment key={i}>
-                {sectionStart(recipe.ingredients, i) && (
-                  <SectionTitle className="col-span-2 pt-1 text-orange-300">{ing.section}</SectionTitle>
-                )}
-                <li>{[ing.quantity, ing.unit, ing.name].filter(Boolean).join(' ')}</li>
-              </Fragment>
-            ))}
-          </ul>
-        </details>
+      {/* Une seule action principale, sous le pouce */}
+      <div className="relative w-full max-w-lg mx-auto px-2 pb-[calc(8px+env(safe-area-inset-bottom))]">
+        <div className="glass-bar rounded-full p-2 flex gap-2">
+          <button onClick={() => actions.current.prev()} disabled={stepIdx === 0} aria-label={t('cuisine.previous')} title={t('cuisine.previous')}
+            className="w-14 h-14 flex-shrink-0 rounded-full bg-white/10 text-2xl disabled:opacity-30">←</button>
+          <button onClick={() => (derniere ? setFin(true) : actions.current.next())} className="btn-cta flex-1 min-w-0 px-4">
+            {derniere ? t('cuisine.finished') : t('cuisine.next')}
+          </button>
+          {timerSec && (
+            <button onClick={() => actions.current.timer()} aria-label={t('cuisine.startTimer', { time: formatTime(timerSec) })}
+              title={t('cuisine.startTimer', { time: formatTime(timerSec) })}
+              className="h-14 min-w-14 px-3 flex-shrink-0 rounded-full bg-white/10 text-sm font-bold">⏱ {formatTime(timerSec).replace(/m00s$/, ' min').replace(/^(\d+h\d\d) min$/, '$1')}</button>
+          )}
+        </div>
+      </div>
+
+      {showIngredients && (
+        <div className="absolute inset-0 z-10 bg-black/50 flex items-end sm:items-center justify-center" onClick={() => setShowIngredients(false)}>
+          <div role="dialog" aria-label={t('cuisine.ingredients')} onClick={e => e.stopPropagation()}
+            className="glass-bar w-full max-w-lg max-h-[80vh] flex flex-col rounded-t-2xl sm:rounded-2xl p-4 sm:p-6">
+            <div className="flex items-center justify-between gap-4 mb-2">
+              <h2 className="text-2xl font-semibold">{t('cuisine.ingredients')}</h2>
+              <button onClick={() => setShowIngredients(false)} className={`${outil} bg-white/10`}>{t('nav.close')}</button>
+            </div>
+            <ul className="overflow-y-auto">
+              {recipe.ingredients.map((ing, i) => (
+                <Fragment key={i}>
+                  {sectionStart(recipe.ingredients, i) && <SectionTitle className="pt-4 pb-1">{ing.section}</SectionTitle>}
+                  <li className="py-3 border-t border-white/10">{libelle(ing)}</li>
+                </Fragment>
+              ))}
+            </ul>
+          </div>
+        </div>
       )}
 
-      {/* Navigation */}
-      <div className="flex items-center gap-4 px-6 pb-8 justify-between">
-        <button onClick={() => actions.current.prev()} disabled={stepIdx === 0}
-          className="flex-1 py-4 rounded-2xl bg-gray-800 disabled:opacity-30 text-xl font-bold hover:bg-gray-700 transition-colors">
-          ←
-        </button>
-        {stepIdx >= steps.length - 1 ? (
-          <button onClick={() => setFin(true)}
-            className="flex-1 py-4 rounded-2xl bg-green-600 text-white text-center text-lg font-bold hover:bg-green-500">
-            {t('cuisine.finished')}
-          </button>
-        ) : (
-          <button onClick={() => actions.current.next()}
-            className="flex-1 py-4 rounded-2xl bg-orange-600 text-xl font-bold hover:bg-orange-500 transition-colors">
-            →
-          </button>
-        )}
-      </div>
-
       {fin && (
-        <div className="absolute inset-0 bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-white text-gray-900 rounded-2xl p-6 w-full max-w-sm text-center space-y-4">
-            <div className="text-5xl">🍽️</div>
-            <p className="text-xl font-bold">{t('cuisine.enjoy')}</p>
-            <p className="text-sm text-gray-500">{t('cuisine.howWasIt')}</p>
+        <div className="absolute inset-0 z-20 bg-black/50 flex items-center justify-center p-4">
+          <div role="dialog" aria-label={t('cuisine.enjoy')} className="glass-bar rounded-2xl p-6 w-full max-w-sm text-center space-y-4">
+            <p className="font-display text-4xl font-semibold">{t('cuisine.enjoy')}</p>
+            <p className="text-gray-600">{t('cuisine.howWasIt')}</p>
             <Etoiles value={note} onChange={setNote} size="text-3xl" />
-            <button onClick={terminer} disabled={enregistrement}
-              className="w-full py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 disabled:opacity-50">
-              {t('cuisine.markCooked')}
-            </button>
-            <div className="flex justify-between text-sm">
-              <button onClick={() => setFin(false)} className="text-gray-500 hover:underline">{t('cuisine.backToSteps')}</button>
-              <Link to={`/recettes/${id}`} className="text-gray-500 hover:underline">{t('cuisine.exitWithoutRating')}</Link>
+            <button onClick={terminer} disabled={enregistrement} className="btn-cta w-full">{t('cuisine.markCooked')}</button>
+            <div className="flex justify-between gap-4 text-sm">
+              <button onClick={() => setFin(false)} className="h-11 text-gray-600 hover:underline">{t('cuisine.backToSteps')}</button>
+              <Link to={`/recettes/${id}`} className="h-11 inline-flex items-center text-gray-600 hover:underline">{t('cuisine.exitWithoutRating')}</Link>
             </div>
           </div>
         </div>

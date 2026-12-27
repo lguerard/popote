@@ -117,7 +117,7 @@ export default function AjouterRecette() {
             </button>
           )}
           {error && <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm">{error}</div>}
-          <button type="submit" disabled={loading || !input.trim()} className="w-full py-3 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold rounded-xl transition-colors">
+          <button type="submit" disabled={loading || !input.trim()} className="w-full py-3 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed text-cta-ink font-semibold rounded-xl transition-colors">
             {loading ? t('envoi.sending') : t('ajouter.extract')}
           </button>
           <div className="p-4 bg-white rounded-xl border border-gray-100 grid grid-cols-2 gap-2 text-sm text-gray-500">
@@ -149,7 +149,7 @@ export default function AjouterRecette() {
             </button>
           )}
           {error && <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm">{error}</div>}
-          <button type="submit" disabled={loading || !imageFile} className="w-full py-3 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold rounded-xl transition-colors">
+          <button type="submit" disabled={loading || !imageFile} className="w-full py-3 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed text-cta-ink font-semibold rounded-xl transition-colors">
             {loading ? t('ajouter.ocrRunning') : t('ajouter.extractPhoto')}
           </button>
           <p className="text-xs text-gray-400 text-center">

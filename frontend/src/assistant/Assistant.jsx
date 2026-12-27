@@ -173,8 +173,8 @@ function AssistantPanel() {
     if (hidden) return null
     return (
       <button onClick={() => setOpen(true)} title={t('assistant.title')}
-        style={{ bottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
-        className="print:hidden fixed right-4 z-40 flex items-center gap-2 h-14 pl-4 pr-5 rounded-full bg-orange-600 text-white shadow-lg hover:bg-orange-700 active:scale-95 transition">
+        style={{ bottom: 'calc(var(--tabbar) + 16px + env(safe-area-inset-bottom))' }}
+        className="print:hidden glass-bar fixed right-4 z-30 flex items-center justify-center gap-2 h-14 min-w-14 sm:px-5 rounded-full active:scale-95 transition">
         <span className="text-xl">💬</span>
         <span className="hidden sm:inline font-medium">{t('assistant.name')}</span>
       </button>
@@ -183,7 +183,7 @@ function AssistantPanel() {
 
   return (
     <div role="dialog" aria-label={t('assistant.title')}
-      className="print:hidden fixed z-50 inset-0 sm:inset-auto sm:right-4 sm:bottom-4 sm:w-[26rem] sm:h-[min(42rem,calc(100vh-6rem))] flex flex-col bg-white sm:rounded-2xl shadow-2xl sm:border border-orange-100 overflow-hidden"
+      className="print:hidden fixed z-50 inset-0 sm:inset-auto sm:right-4 sm:bottom-[calc(var(--tabbar)+16px)] sm:w-[26rem] sm:h-[min(42rem,calc(100vh-6rem))] flex flex-col bg-white sm:rounded-2xl shadow-2xl sm:border border-orange-100 overflow-hidden"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)', paddingTop: 'env(safe-area-inset-top)' }}>
       <header className="flex items-center gap-2 px-4 h-14 border-b border-orange-100 bg-orange-50/60 flex-shrink-0">
         <span className="text-xl">🧑‍🍳</span>
@@ -228,7 +228,7 @@ function AssistantPanel() {
         )}
         {messages.map(m => (m.role === 'user' ? (
           <div key={m.id} className="flex justify-end">
-            <div className="max-w-[85%] px-3.5 py-2 rounded-2xl rounded-br-md bg-orange-600 text-white text-sm whitespace-pre-wrap break-words">
+            <div className="max-w-[85%] px-3.5 py-2 rounded-2xl rounded-br-md bg-orange-600 text-cta-ink text-sm whitespace-pre-wrap break-words">
               {m.content}
             </div>
           </div>
@@ -249,7 +249,7 @@ function AssistantPanel() {
             className="w-full resize-none max-h-32 px-3 py-2.5 rounded-xl border border-gray-200 focus:border-orange-400 focus:ring-2 focus:ring-orange-100 outline-none text-[16px] sm:text-sm"
             style={{ fieldSizing: 'content' }} />
           {draft.length > MAX_CHARS - 500 && (
-            <p className="text-[11px] text-gray-400 text-right">{draft.length}/{MAX_CHARS}</p>
+            <p className="text-xs text-gray-400 text-right">{draft.length}/{MAX_CHARS}</p>
           )}
         </div>
         {busy ? (
@@ -259,7 +259,7 @@ function AssistantPanel() {
           </button>
         ) : (
           <button type="submit" disabled={!draft.trim()} title={t('assistant.send')}
-            className="h-11 px-4 rounded-xl bg-orange-600 text-white text-sm font-medium hover:bg-orange-700 disabled:opacity-40 flex-shrink-0">
+            className="h-11 px-4 rounded-xl bg-orange-600 text-cta-ink text-sm font-medium hover:bg-orange-700 disabled:opacity-40 flex-shrink-0">
             {t('assistant.send')}
           </button>
         )}
@@ -294,7 +294,7 @@ function Reponse({ message: m, onRecipe }) {
       })}
       {m.recipes?.length > 0 && (
         <div className="w-full">
-          <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-1">{t('assistant.recipesFound')}</p>
+          <p className="text-xs uppercase tracking-wide text-gray-400 mb-1">{t('assistant.recipesFound')}</p>
           <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-1 -mx-1 px-1">
             {m.recipes.map(r => (
               <Link key={r.id} to={`/recettes/${r.id}`} onClick={onRecipe}
@@ -304,7 +304,7 @@ function Reponse({ message: m, onRecipe }) {
                 </div>
                 <div className="p-2">
                   <p className="text-xs font-medium text-gray-800 line-clamp-2">{r.title}</p>
-                  {r.minutes && <p className="text-[11px] text-gray-400 mt-0.5">⏱ {r.minutes} min</p>}
+                  {r.minutes && <p className="text-xs text-gray-400 mt-0.5">⏱ {r.minutes} min</p>}
                 </div>
               </Link>
             ))}

@@ -50,8 +50,8 @@ export default function App() {
     <AssistantProvider>
       <div className="min-h-screen flex flex-col">
         <Navigation />
-        {/* pb-28 : le bouton flottant de l'assistant ne cache pas le bas des pages. */}
-        <main className="flex-1 max-w-7xl mx-auto w-full px-4 pt-8 pb-28">
+        {/* Le bas laisse la place à la barre d'onglets et au bouton de l'assistant. */}
+        <main className="flex-1 max-w-7xl mx-auto w-full px-4 pt-8 pb-[calc(var(--tabbar)+96px)]">
           <Routes>
             <Route path="/" element={<Accueil />} />
             <Route path="/recettes/:id" element={<DetailRecette />} />
