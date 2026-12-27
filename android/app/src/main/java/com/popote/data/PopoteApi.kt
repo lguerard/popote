@@ -189,6 +189,12 @@ interface PopoteApi {
     @POST("api/meal-plans")
     suspend fun createMealPlan(@Body body: MealPlanCreate): MealPlan
 
+    @GET("api/meal-plans/nutrition")
+    suspend fun getMealNutrition(@Query("date_from") dateFrom: String, @Query("date_to") dateTo: String): NutritionSummary
+
+    @POST("api/meal-plans/suggest")
+    suspend fun suggestMeals(@Body body: SuggestMealsRequest): List<MealSuggestion>
+
     @DELETE("api/meal-plans/{id}")
     suspend fun deleteMealPlan(@Path("id") id: String)
 

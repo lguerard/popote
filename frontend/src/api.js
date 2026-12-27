@@ -60,6 +60,8 @@ export const importBackup = (file, onProgress) => {
 export const getTasksStatus = (ids) => api.get('/tasks', { params: { ids: ids.join(',') } }).then(r => r.data)
 export const getShoppingList = (recipe_ids) => api.post('/shopping-list', { recipe_ids }).then(r => r.data)
 export const getMealPlans = (params) => api.get('/meal-plans', { params }).then(r => r.data)
+export const getMealNutrition = (params) => api.get('/meal-plans/nutrition', { params }).then(r => r.data)
+export const suggestMeals = (data) => api.post('/meal-plans/suggest', data).then(r => r.data)
 export const createMealPlan = (data) => api.post('/meal-plans', data).then(r => r.data)
 export const deleteMealPlan = (id) => api.delete(`/meal-plans/${id}`)
 export const getAchievements = () => api.get('/achievements').then(r => r.data)

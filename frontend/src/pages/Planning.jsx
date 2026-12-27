@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { getMealPlans, createMealPlan, deleteMealPlan, getRecipes, generateShoppingItems, getShoppingItems } from '../api'
+import RemplirSemaine from '../components/RemplirSemaine'
+import { getMealNutrition, getMealPlans, createMealPlan, deleteMealPlan, getRecipes, generateShoppingItems, getShoppingItems } from '../api'
 import { useAuth } from '../auth'
 import { libelleCategorie } from '../i18n'
 import { contenuAffiche } from '../contenuRecette'
@@ -48,6 +49,20 @@ export default function Planning() {
     queryFn: () => getMealPlans({ date_from: dateFrom, date_to: dateTo }),
   })
 
+  // Sous la clé du planning : relu à chaque repas ajouté ou retiré.
+  const { data: bilan } = useQuery({
+    queryKey: ['meal-plans', 'nutrition', dateFrom, dateTo],
+    queryFn: () => getMealNutrition({ date_from: dateFrom, date_to: dateTo }),
+  })
+  const valeurs = Object.fromEntries((bilan?.days || []).map(d => [d.date, d]))
+  const nombre = (n) => n.toLocaleString(lang)
+  const macros = (v) => t('planning.macros', { p: v.proteins, c: v.carbs, f: v.fat })
+
+  // Remplir les jours libres : d'aujourd'hui à dimanche, jamais le passé.
+  const [remplir, setRemplir] = useState(false)
+  const aujourdhui = fmt(new Date())
+  const debut = dateFrom > aujourdhui ? dateFrom : aujourdhui
+
   const { data: recipes = [] } = useQuery({
     queryKey: ['recipes', { search, limit: 20 }],
     queryFn: () => getRecipes({ search: search || undefined, limit: 20 }),
@@ -83,6 +98,9 @@ export default function Planning() {
       <div className="flex items-center justify-between gap-3 mb-6 flex-wrap">
         <h1 className="text-2xl font-bold text-gray-900">{t('planning.title')}</h1>
         <div className="flex items-center gap-2 flex-wrap">
+          {debut <= dateTo && (
+            <button onClick={() => setRemplir(true)} className="px-3 py-1.5 bg-orange-100 text-orange-700 rounded-lg text-sm hover:bg-orange-200">✨ {t('planning.fill')}</button>
+          )}
           <button onClick={() => courses.mutate()} disabled={!plans.length || courses.isPending}
             title={plans.length ? t('planning.shoppingTitle') : t('planning.noMeals')}
             className="px-3 py-1.5 bg-orange-600 text-cta-ink rounded-lg text-sm hover:bg-orange-700 disabled:opacity-40">
@@ -143,9 +161,39 @@ export default function Planning() {
                 })}
               </tr>
             ))}
+            {bilan?.days.length > 0 && (
+              <tr className="border-t border-gray-100">
+                <th scope="row" className="p-2 text-left text-xs text-gray-500 font-medium">🔥 {t('planning.nutrition')}</th>
+                {days.map((d, i) => {
+                  const v = valeurs[fmt(d)]
+                  return (
+                    <td key={i} className="p-2 align-top text-center text-xs text-gray-500">
+                      {v && v.missing < v.meals && <>
+                        <p className="text-sm font-semibold text-gray-800">{nombre(v.calories)} kcal</p>
+                        <p>{macros(v)}</p>
+                      </>}
+                      {v?.missing > 0 && <p className="text-amber-700">{t(v.missing > 1 ? 'planning.missingMany' : 'planning.missingOne', { n: v.missing })}</p>}
+                    </td>
+                  )
+                })}
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
+
+      {bilan?.days.length > 0 && (
+        <p className="mt-4 text-sm text-gray-600">
+          {bilan.average && <><strong className="text-gray-900">{t(bilan.average_days > 1 ? 'planning.averageMany' : 'planning.averageOne', { kcal: nombre(bilan.average.calories), n: bilan.average_days })}</strong> · {macros(bilan.average)}. </>}
+          {t('planning.nutritionHint')}
+        </p>
+      )}
+
+      {remplir && (
+        <RemplirSemaine dateFrom={debut} dateTo={dateTo} plans={plans} onClose={() => { setRemplir(false); qc.invalidateQueries({ queryKey: ['meal-plans'] }) }}
+          onDone={() => { setRemplir(false); qc.invalidateQueries({ queryKey: ['meal-plans'] }) }}
+          jour={(date) => { const d = new Date(`${date}T12:00`); return `${t(`tableau.day${d.getDay()}`)} ${d.getDate()}/${d.getMonth() + 1}` }} />
+      )}
 
       {/* Recipe picker modal */}
       {picker && (

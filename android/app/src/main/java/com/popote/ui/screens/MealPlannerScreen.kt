@@ -24,8 +24,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.popote.data.GenerateShoppingRequest
 import com.popote.data.MealPlan
 import com.popote.data.MealPlanCreate
+import com.popote.data.MealSuggestion
+import com.popote.data.NutritionSummary
 import com.popote.data.Recipe
 import com.popote.data.RecipeRepository
+import com.popote.data.SuggestMealsRequest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,6 +47,13 @@ class MealPlannerViewModel(app: Application) : AndroidViewModel(app) {
     val weekOffset: StateFlow<Int> = _weekOffset.asStateFlow()
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
+
+    private val _bilan = MutableStateFlow<NutritionSummary?>(null)
+    val bilan: StateFlow<NutritionSummary?> = _bilan.asStateFlow()
+
+    /** « Remplir les jours libres » en cours ; null = fenêtre fermée. */
+    private val _remplissage = MutableStateFlow<Remplissage?>(null)
+    val remplissage: StateFlow<Remplissage?> = _remplissage.asStateFlow()
 
     init { loadAll() }
 
@@ -65,6 +75,10 @@ class MealPlannerViewModel(app: Application) : AndroidViewModel(app) {
                 val fmt = DateTimeFormatter.ISO_LOCAL_DATE
                 _plans.value = repo.getMealPlans(dates.first().format(fmt), dates.last().format(fmt))
                 _error.value = null
+                // En plus : un serveur plus ancien n'a pas ce bilan.
+                _bilan.value = try {
+                    repo.getMealNutrition(dates.first().format(fmt), dates.last().format(fmt))
+                } catch (_: Exception) { null }
             } catch (e: Exception) { _error.value = e.message ?: tr("Erreur de connexion") }
         }
     }
@@ -112,6 +126,57 @@ class MealPlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearMessage() { _message.value = null }
 
+    /** Jours de la semaine affichée qu'on peut encore remplir (jamais le passé). */
+    fun joursAVenir(): List<LocalDate> = weekDates().filter { it >= LocalDate.now() }
+
+    fun ouvrirRemplissage() { _remplissage.value = Remplissage() }
+    fun fermerRemplissage() { _remplissage.value = null }
+    fun changerCriteres(criteres: CriteresSemaine) { _remplissage.value = _remplissage.value?.copy(criteres = criteres) }
+    fun retourCriteres() { _remplissage.value = _remplissage.value?.let { Remplissage(it.criteres) } }
+    fun retirerIdee(idee: MealSuggestion) { _remplissage.value = _remplissage.value?.let { it.copy(idees = it.idees?.minus(idee)) } }
+
+    private fun demande(c: CriteresSemaine, du: String, au: String, repas: List<String>, exclure: Set<String> = emptySet()) =
+        SuggestMealsRequest(du, au, repas, c.minutes, c.jamais, exclure.toList())
+
+    fun proposer() = remplir { etat ->
+        val jours = joursAVenir().map { it.toString() }
+        val idees = repo.suggestMeals(demande(etat.criteres, jours.first(), jours.last(), etat.criteres.repas.toList()))
+        val pris = _plans.value.map { it.date to it.meal_type }.toSet()
+        etat.copy(
+            idees = idees, vues = idees.map { it.recipe_id }.toSet(), sansAutre = null,
+            complet = jours.all { jour -> etat.criteres.repas.all { (jour to it) in pris } },
+        )
+    }
+
+    fun autreIdee(idee: MealSuggestion) = remplir { etat ->
+        val autre = repo.suggestMeals(demande(etat.criteres, idee.date, idee.date, listOf(idee.meal_type), etat.vues)).firstOrNull()
+        if (autre == null) etat.copy(sansAutre = idee)
+        else etat.copy(idees = etat.idees?.map { if (it == idee) autre else it }, vues = etat.vues + autre.recipe_id)
+    }
+
+    /** Un par un : ceux déjà ajoutés quittent la liste, un échec se reprend. */
+    fun ajouterIdees() = remplir { depart ->
+        try {
+            depart.idees.orEmpty().forEach { i ->
+                repo.createMealPlan(MealPlanCreate(i.date, i.meal_type, i.recipe_id, i.recipe_title, i.recipe_thumbnail))
+                retirerIdee(i)
+            }
+        } finally { loadAll() }
+        null
+    }
+
+    private fun remplir(action: suspend (Remplissage) -> Remplissage?) {
+        val depart = _remplissage.value?.takeIf { !it.occupe } ?: return
+        _remplissage.value = depart.copy(occupe = true, erreur = null)
+        viewModelScope.launch {
+            val suite = try { action(depart) } catch (e: Exception) {
+                _remplissage.value?.copy(occupe = false, erreur = repo.describe(e))
+            }
+            // Fenêtre fermée entre-temps : ne pas la rouvrir.
+            if (_remplissage.value != null) _remplissage.value = suite?.copy(occupe = false)
+        }
+    }
+
     fun removeMeal(id: String) {
         viewModelScope.launch {
             try { repo.deleteMealPlan(id); loadAll() } catch (_: Exception) {}
@@ -134,6 +199,8 @@ fun MealPlannerScreen(
     val weekOffset by vm.weekOffset.collectAsState()
     val error by vm.error.collectAsState()
     val days = vm.getWeekDates()
+    val bilan by vm.bilan.collectAsState()
+    val remplissage by vm.remplissage.collectAsState()
     var picker by remember { mutableStateOf<Pair<LocalDate, String>?>(null) }
     var pickerSearch by remember { mutableStateOf("") }
 
@@ -180,11 +247,17 @@ fun MealPlannerScreen(
                 }
             }
         }
+        if (vm.joursAVenir().isNotEmpty()) {
+            FilledTonalButton(onClick = vm::ouvrirRemplissage, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Text("✨ " + tr("Remplir les jours libres"))
+            }
+        }
+        bilan?.takeIf { it.days.isNotEmpty() }?.let { BilanSemaine(it) }
         // Horizontal scrollable weekly view
         Row(Modifier.fillMaxWidth().weight(1f).horizontalScroll(rememberScrollState())) {
             // Meal type labels
             Column(Modifier.width(80.dp)) {
-                Spacer(Modifier.height(56.dp))
+                Spacer(Modifier.height(68.dp))
                 MEALS.forEach { (_, label) ->
                     Box(Modifier.height(100.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -196,7 +269,7 @@ fun MealPlannerScreen(
                 Column(Modifier.width(140.dp)) {
                     // Day header
                     val isToday = day == LocalDate.now()
-                    Box(Modifier.height(56.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.height(68.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(day.dayOfWeek.getDisplayName(TextStyle.SHORT, Langue.locale).replaceFirstChar { it.uppercase() },
                                 style = MaterialTheme.typography.labelMedium,
@@ -204,6 +277,10 @@ fun MealPlannerScreen(
                             Text("${day.dayOfMonth}/${day.monthValue}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            bilan?.days?.find { it.date == day.toString() }?.takeIf { it.missing < it.meals }?.let {
+                                // « + » : un repas au moins n'a pas ses valeurs.
+                                Text("${it.calories}${if (it.missing > 0) "+" else ""} kcal", style = MaterialTheme.typography.labelSmall)
+                            }
                         }
                     }
                     MEALS.forEach { (mealType, _) ->
@@ -238,6 +315,10 @@ fun MealPlannerScreen(
             }
         }
         }
+    }
+
+    remplissage?.let {
+        FillWeekDialog(it, vm::changerCriteres, vm::proposer, vm::autreIdee, vm::retirerIdee, vm::retourCriteres, vm::ajouterIdees, vm::fermerRemplissage)
     }
 
     if (askReplace) {
@@ -279,6 +360,26 @@ fun MealPlannerScreen(
             },
             confirmButton = {},
             dismissButton = { TextButton(onClick = { picker = null }) { Text(tr("Fermer")) } },
+        )
+    }
+}
+
+/** Moyenne de la semaine affichée, pour une personne. */
+@Composable
+internal fun BilanSemaine(bilan: NutritionSummary) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+        bilan.average?.let {
+            Text(
+                if (bilan.average_days > 1) tr("{0} kcal par jour en moyenne ({1} jours complets)", it.calories, bilan.average_days)
+                else tr("{0} kcal sur un jour complet", it.calories),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(tr("Protéines {0} g · glucides {1} g · lipides {2} g", it.proteins, it.carbs, it.fat), style = MaterialTheme.typography.bodySmall)
+        }
+        Text(
+            tr("Pour une personne : une portion de chaque repas prévu. Estimations.") +
+                if (bilan.days.any { it.missing > 0 }) " " + tr("« + » : un repas n'a pas ses valeurs.") else "",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
