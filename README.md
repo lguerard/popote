@@ -44,6 +44,9 @@ brut, ou photo — accompagnée d'une application Android native.
   lisibles quand le serveur ne répond pas (lecture seule)
 - Le décor suit la recette : feu et vapeur, lueur du four, ou lumière fraîche
   pour une salade ; le contenu de la casserole prend la teinte des ingrédients
+- **Frigo** : ce qu'il y a sous la main, gardé sur le compte et partagé entre
+  le site et l'appli ; les recettes possibles sont classées, celles qui utilisent
+  un ingrédient « à consommer vite » d'abord
 - Appli Android : la cuisine du site en décor (accueil et mode cuisine), les
   ingrédients tombent dans la casserole au fil des étapes
 - Appli Android : thème clair, sombre ou celui du téléphone ; couleurs Material You

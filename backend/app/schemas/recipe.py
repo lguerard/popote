@@ -194,7 +194,8 @@ class CookLogOut(BaseModel):
 
 
 class PantryRequest(BaseModel):
-    ingredients: list[str]
+    # Vide : le frigo enregistré du compte.
+    ingredients: list[str] = []
     assume_staples: bool = True
     max_missing: int | None = None
 
@@ -204,6 +205,8 @@ class PantryMatch(BaseModel):
     matched: list[str]
     missing: list[str]
     coverage: float
+    # Ingrédients à consommer vite que cette recette utilise.
+    use_soon: list[str] = []
 
 
 class ShoppingListRequest(BaseModel):

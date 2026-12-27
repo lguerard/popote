@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,8 +23,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import com.popote.data.PantryItem
 import com.popote.data.PantryMatch
 import com.popote.data.RecipeRepository
 import com.popote.ui.components.LocalServerUrl
@@ -35,13 +38,13 @@ import kotlinx.coroutines.launch
 
 class FridgeViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = RecipeRepository(app)
-    // Le contenu du frigo est gardé entre deux ouvertures de l'appli.
+    // Avant, le frigo était gardé dans le téléphone : son contenu rejoint le
+    // compte à la première ouverture.
     private val prefs = app.getSharedPreferences("frigo", Context.MODE_PRIVATE)
 
-    private val _items = MutableStateFlow(
-        prefs.getString("items", "").orEmpty().split("\n").filter { it.isNotBlank() }
-    )
-    val items: StateFlow<List<String>> = _items.asStateFlow()
+    private val _items = MutableStateFlow<List<PantryItem>?>(null)
+    /** null tant que le serveur n'a pas répondu. */
+    val items: StateFlow<List<PantryItem>?> = _items.asStateFlow()
     private val _results = MutableStateFlow<List<PantryMatch>?>(null)
     val results: StateFlow<List<PantryMatch>?> = _results.asStateFlow()
     private val _loading = MutableStateFlow(false)
@@ -49,26 +52,50 @@ class FridgeViewModel(app: Application) : AndroidViewModel(app) {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    private fun save(list: List<String>) {
-        _items.value = list
-        prefs.edit().putString("items", list.joinToString("\n")).apply()
+    fun refresh() = lancer {
+        val anciens = decouper(prefs.getString("items", "").orEmpty())
+        _items.value = if (anciens.isEmpty()) repo.getPantry() else repo.addPantry(anciens).also { prefs.edit().remove("items").apply() }
+    }
+
+    private fun decouper(text: String) = text.split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** En cas d'échec, l'écran revient à ce que dit le serveur. */
+    private fun lancer(action: suspend () -> Unit) {
+        viewModelScope.launch {
+            try { action(); _error.value = null }
+            catch (e: Exception) {
+                _error.value = repo.describe(e)
+                runCatching { repo.getPantry() }.onSuccess { _items.value = it }
+            }
+        }
     }
 
     fun add(text: String) {
-        val new = text.split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
-            .filter { n -> _items.value.none { it.equals(n, ignoreCase = true) } }
-        if (new.isNotEmpty()) save(_items.value + new)
+        val noms = decouper(text)
+        if (noms.isNotEmpty()) lancer { _items.value = repo.addPantry(noms) }
     }
 
-    fun remove(item: String) = save(_items.value - item)
-    fun clear() { save(emptyList()); _results.value = null }
+    fun remove(item: PantryItem) {
+        _items.value = _items.value?.minus(item)
+        lancer { repo.deletePantry(item.id) }
+    }
+
+    fun toggleSoon(item: PantryItem) {
+        _items.value = _items.value?.map { if (it.id == item.id) it.copy(use_soon = !it.use_soon) else it }
+        lancer { repo.setPantryUseSoon(item.id, !item.use_soon) }
+    }
+
+    fun clear() {
+        _items.value = emptyList()
+        _results.value = null
+        lancer { repo.clearPantry() }
+    }
 
     fun search(assumeStaples: Boolean) {
-        if (_items.value.isEmpty()) return
         viewModelScope.launch {
             _loading.value = true
             _error.value = null
-            try { _results.value = repo.whatToCook(_items.value, assumeStaples) }
+            try { _results.value = repo.whatToCook(assumeStaples) }
             catch (e: Exception) { _error.value = repo.describe(e) }
             finally { _loading.value = false }
         }
@@ -78,13 +105,15 @@ class FridgeViewModel(app: Application) : AndroidViewModel(app) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FridgeScreen(onRecipeClick: (String) -> Unit, vm: FridgeViewModel = viewModel()) {
-    val pantry by vm.items.collectAsState()
+    val frigo by vm.items.collectAsState()
+    val pantry = frigo.orEmpty()
     val results by vm.results.collectAsState()
     val loading by vm.loading.collectAsState()
     val error by vm.error.collectAsState()
     var input by remember { mutableStateOf("") }
     var countStaples by remember { mutableStateOf(false) }
     val server = LocalServerUrl.current
+    LifecycleResumeEffect(Unit) { vm.refresh(); onPauseOrDispose {} }
 
     Scaffold(topBar = { TopAppBar(title = { Text(tr("🧊 Qu'est-ce que je cuisine ?")) }) }) { padding ->
         LazyColumn(
@@ -112,14 +141,25 @@ fun FridgeScreen(onRecipeClick: (String) -> Unit, vm: FridgeViewModel = viewMode
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            if (frigo == null && error == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             if (pantry.isNotEmpty()) {
                 item {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         pantry.forEach { entry ->
-                            InputChip(selected = false, onClick = { vm.remove(entry) }, label = { Text("$entry  ×") })
+                            InputChip(
+                                selected = entry.use_soon, onClick = { vm.toggleSoon(entry) },
+                                label = { Text(if (entry.use_soon) "⏳ ${entry.name}" else entry.name) },
+                                trailingIcon = {
+                                    IconButton(onClick = { vm.remove(entry) }, modifier = Modifier.size(28.dp)) {
+                                        Icon(Icons.Default.Close, tr("Retirer {0}", entry.name), Modifier.size(18.dp))
+                                    }
+                                },
+                            )
                         }
                         TextButton(onClick = vm::clear) { Text(tr("Tout vider"), color = MaterialTheme.colorScheme.error) }
                     }
+                    Text(tr("Touchez un ingrédient pour le marquer « à consommer vite » ⏳ : les recettes qui l'utilisent passent devant."),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             item {
@@ -173,6 +213,9 @@ fun FridgeScreen(onRecipeClick: (String) -> Unit, vm: FridgeViewModel = viewMode
                                     }
                                 }
                                 LinearProgressIndicator(progress = { match.coverage.toFloat() }, modifier = Modifier.fillMaxWidth())
+                                val vite = match.use_soon.orEmpty()
+                                if (vite.isNotEmpty()) Text("⏳ " + tr("Utilise : {0}", vite.joinToString(", ")), style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("✓ " + match.matched.orEmpty().joinToString(", "), style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (missing.isNotEmpty()) Text("✗ " + missing.joinToString(", "), style = MaterialTheme.typography.labelSmall,

@@ -78,6 +78,11 @@ export const shareRecipe = (id) => api.post(`/recipes/${id}/share`).then(r => r.
 export const unshareRecipe = (id) => api.delete(`/recipes/${id}/share`).then(r => r.data)
 
 // « Qu'est-ce que je cuisine ? »
+export const getPantry = () => api.get('/pantry').then(r => r.data)
+export const addPantry = (names) => api.post('/pantry', { names }).then(r => r.data)
+export const updatePantry = (id, data) => api.patch(`/pantry/${id}`, data).then(r => r.data)
+export const deletePantry = (id) => api.delete(`/pantry/${id}`)
+export const clearPantry = () => api.delete('/pantry')
 export const whatToCook = (data) => api.post('/recipes/what-to-cook', data).then(r => r.data)
 
 // Carnets

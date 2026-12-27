@@ -115,8 +115,11 @@ data class ShoppingItemCreate(val name: String)
 
 // ── Frigo ─────────────────────────────────────────────────────────────────────
 
-data class PantryRequest(val ingredients: List<String>, val assume_staples: Boolean = true)
-data class PantryMatch(val recipe: Recipe, val matched: List<String>?, val missing: List<String>?, val coverage: Double)
+data class PantryItem(val id: String, val name: String, val use_soon: Boolean = false)
+data class PantryAdd(val names: List<String>)
+/** Sans ingrédients : le frigo enregistré du compte. */
+data class PantryRequest(val ingredients: List<String> = emptyList(), val assume_staples: Boolean = true)
+data class PantryMatch(val recipe: Recipe, val matched: List<String>?, val missing: List<String>?, val coverage: Double, val use_soon: List<String>? = null)
 
 // ── Carnets ───────────────────────────────────────────────────────────────────
 

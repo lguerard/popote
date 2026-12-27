@@ -1,38 +1,55 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useMutation } from '@tanstack/react-query'
-import { whatToCook } from '../api'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { addPantry, clearPantry, deletePantry, getPantry, updatePantry, whatToCook } from '../api'
 import { useAuth } from '../auth'
 import { contenuAffiche } from '../contenuRecette'
 
-const CLE = 'popote.frigo'
+// Avant, le frigo était gardé dans chaque navigateur : son contenu rejoint le
+// compte à la première ouverture.
+const ANCIENNE_CLE = 'popote.frigo'
 
-function lireFrigo() {
-  try { return JSON.parse(localStorage.getItem(CLE)) || [] } catch { return [] }
+async function chargerFrigo() {
+  let anciens = []
+  try { anciens = JSON.parse(localStorage.getItem(ANCIENNE_CLE)) || [] } catch { /* illisible ou mode privé */ }
+  if (!anciens.length) return getPantry()
+  const items = await addPantry(anciens)
+  localStorage.removeItem(ANCIENNE_CLE)
+  return items
 }
+
+const CLE = ['pantry']
 
 // « Qu'est-ce que je cuisine ? » : ce qu'il y a dans le frigo → recettes
 // classées par ce qu'il manque.
 export default function Frigo() {
   const { t } = useAuth()
-  const [items, setItems] = useState(lireFrigo)
+  const qc = useQueryClient()
   const [saisie, setSaisie] = useState('')
   const [compterBase, setCompterBase] = useState(false)
+  const { data: items = [], isLoading, isError } = useQuery({ queryKey: CLE, queryFn: chargerFrigo })
   const search = useMutation({ mutationFn: whatToCook })
+  // L'écran d'abord, le serveur ensuite ; sa réponse a le dernier mot.
+  const changer = useMutation({
+    mutationFn: ({ envoi }) => envoi(),
+    onMutate: ({ local }) => { if (local) qc.setQueryData(CLE, (prev = []) => local(prev)) },
+    onSettled: () => qc.invalidateQueries({ queryKey: CLE }),
+  })
 
-  const enregistrer = (next) => {
-    setItems(next)
-    try { localStorage.setItem(CLE, JSON.stringify(next)) } catch { /* mode privé */ }
-  }
   const ajouter = (e) => {
     e.preventDefault()
     // Plusieurs ingrédients d'un coup : « tomates, œufs, feta »
-    const nouveaux = saisie.split(/[,;\n]/).map(s => s.trim()).filter(Boolean)
-      .filter(s => !items.some(i => i.toLowerCase() === s.toLowerCase()))
-    if (nouveaux.length) enregistrer([...items, ...nouveaux])
+    const noms = saisie.split(/[,;\n]/).map(s => s.trim()).filter(Boolean)
+    if (noms.length) changer.mutate({ envoi: () => addPantry(noms) })
     setSaisie('')
   }
-  const chercher = () => search.mutate({ ingredients: items, assume_staples: !compterBase })
+  const retirer = (item) => changer.mutate({ envoi: () => deletePantry(item.id), local: l => l.filter(i => i.id !== item.id) })
+  const presser = (item) => changer.mutate({
+    envoi: () => updatePantry(item.id, { use_soon: !item.use_soon }),
+    local: l => l.map(i => (i.id === item.id ? { ...i, use_soon: !i.use_soon } : i)),
+  })
+  const vider = () => { if (confirm(t('frigo.confirmClear'))) changer.mutate({ envoi: clearPantry, local: () => [] }) }
+  const chercher = () => search.mutate({ assume_staples: !compterBase })
 
   return (
     <div className="max-w-3xl">
@@ -46,24 +63,29 @@ export default function Frigo() {
         <button className="px-4 py-2.5 bg-orange-100 text-orange-700 rounded-xl font-medium hover:bg-orange-200">{t('frigo.add')}</button>
       </form>
 
-      <div className="flex flex-wrap gap-2 mb-4">
+      {(isError || changer.isError) && <p className="text-red-600 text-sm mb-3">{t('frigo.syncError')}</p>}
+      <div className="flex flex-wrap gap-2 mb-2">
         {items.map(item => (
-          <span key={item} className="inline-flex items-center gap-1 pl-3 pr-2 py-1 bg-white border border-gray-200 rounded-full text-sm">
-            {item}
-            <button onClick={() => enregistrer(items.filter(i => i !== item))} className="text-gray-400 hover:text-red-500 px-1">×</button>
+          <span key={item.id} className={`inline-flex items-center rounded-full border ${item.use_soon ? 'bg-amber-100 border-amber-300 text-amber-700' : 'bg-white border-gray-200'}`}>
+            <button onClick={() => presser(item)} aria-pressed={item.use_soon} title={t('frigo.useSoon')} className="h-11 pl-4 pr-1 font-medium">
+              {item.use_soon && '⏳ '}{item.name}
+            </button>
+            <button onClick={() => retirer(item)} aria-label={t('frigo.remove', { name: item.name })} className="h-11 w-11 text-xl text-gray-400 hover:text-red-500">×</button>
           </span>
         ))}
-        {items.length > 0 && (
-          <button onClick={() => enregistrer([])} className="text-xs text-red-500 hover:underline">{t('frigo.clearAll')}</button>
-        )}
       </div>
+      {items.length > 0 && (
+        <p className="text-sm text-gray-500 mb-4">
+          {t('frigo.useSoonHint')} <button onClick={vider} className="text-red-500 hover:underline">{t('frigo.clearAll')}</button>
+        </p>
+      )}
 
       <label className="flex items-center gap-2 text-sm text-gray-500 mb-4">
         <input type="checkbox" checked={compterBase} onChange={e => setCompterBase(e.target.checked)} className="accent-orange-600" />
         {t('frigo.noStaples')}
       </label>
 
-      <button onClick={chercher} disabled={!items.length || search.isPending}
+      <button onClick={chercher} disabled={isLoading || !items.length || search.isPending}
         className="w-full py-3 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-cta-ink font-semibold rounded-xl mb-8">
         {search.isPending ? t('frigo.searching') : t('frigo.find')}
       </button>
@@ -76,7 +98,7 @@ export default function Frigo() {
         </div>
       ) : (
         <ul className="space-y-3">
-          {search.data.map(({ recipe, matched, missing, coverage }) => (
+          {search.data.map(({ recipe, matched, missing, coverage, use_soon: vite = [] }) => (
             <li key={recipe.id}>
               <Link to={`/recettes/${recipe.id}`}
                 className="flex gap-4 p-3 bg-white rounded-2xl border border-gray-100 hover:border-orange-300 hover:shadow-sm">
@@ -95,6 +117,7 @@ export default function Frigo() {
                   <div className="h-1.5 bg-gray-100 rounded-full mt-2 mb-2">
                     <div className="h-1.5 bg-green-500 rounded-full" style={{ width: `${Math.round(coverage * 100)}%` }} />
                   </div>
+                  {vite.length > 0 && <p className="text-xs text-amber-700 font-semibold line-clamp-1">⏳ {t('frigo.usesUp', { list: vite.join(', ') })}</p>}
                   <p className="text-xs text-green-700 line-clamp-1">✓ {matched.join(', ')}</p>
                   {missing.length > 0 && <p className="text-xs text-gray-400 line-clamp-1">✗ {missing.join(', ')}</p>}
                 </div>

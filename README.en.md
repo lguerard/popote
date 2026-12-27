@@ -38,6 +38,9 @@ The app and the recipes it produces are in French.
 - Personal notes per recipe
 - Android app: timers ring with the screen off or the app closed, with the
   countdown, pause and stop in the notification
+- **Fridge**: what you have on hand, kept on the account and shared between the
+  website and the app; possible recipes are ranked, those using an ingredient
+  marked “use soon” first
 - The backdrop follows the recipe: flames and steam, the glow of the oven, or
   cool light for a salad; the pot takes the colour of the ingredients
 - Android app: in cooking mode, steps read aloud, free timers and the volume

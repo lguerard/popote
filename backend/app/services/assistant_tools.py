@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models.meal_plan import MealPlan, MealType
 from ..models.recipe import ExtractionStatus, Recipe, SourceType
-from . import achievement_service, grocery, recipe_parsing, sharing, shopping_list, substitutions
+from . import achievement_service, grocery, pantry, recipe_parsing, sharing, shopping_list, substitutions
 from .recipe_parsing import CATEGORIES, as_list
 
 logger = logging.getLogger(__name__)
@@ -134,7 +134,8 @@ class SearchArgs(_Args):
 
 
 class PantryArgs(_Args):
-    ingredients: list[ShortText] = Field(..., min_length=1, max_length=15)
+    # Vide : le contenu du frigo enregistré.
+    ingredients: list[ShortText] = Field(default_factory=list, max_length=15)
     manque_max: int | None = Field(None, ge=0, le=20)
 
 
@@ -421,8 +422,14 @@ async def cook_with(ctx: ToolContext, args: PantryArgs) -> ToolOutcome:
     """« Qu'est-ce que je cuisine avec… » : même classement que la page Frigo."""
     rows = (await ctx.db.execute(select(Recipe).where(_owned_done(ctx.user_id)))).scalars().all()
     by_id = {str(r.id): r for r in rows}
+    fridge = await pantry.list_pantry(ctx.db, ctx.user_id)
+    names = args.ingredients or [p.name for p in fridge]
+    if not names:
+        return ToolOutcome({"remarque": "Le frigo enregistré est vide : demander quels ingrédients sont disponibles."})
+    given = {n.lower() for n in names}
     ranked = grocery.rank_by_pantry(
-        [{"id": str(r.id), "ingredients": r.ingredients or []} for r in rows], args.ingredients,
+        [{"id": str(r.id), "ingredients": r.ingredients or []} for r in rows], names,
+        soon=[p.name for p in fridge if p.use_soon and p.name.lower() in given],
     )
     if args.manque_max is not None:
         ranked = [r for r in ranked if len(r["missing"]) <= args.manque_max]
@@ -434,6 +441,7 @@ async def cook_with(ctx: ToolContext, args: PantryArgs) -> ToolOutcome:
             **summary(recipe),
             "avec": match["matched"][:6],
             "manque": match["missing"][:6] + (["…"] if len(match["missing"]) > 6 else []),
+            **({"a_consommer_vite": match["use_soon"]} if match["use_soon"] else {}),
         })
     result = {"recettes": found}
     if not found:
@@ -812,12 +820,12 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
     ),
     Tool(
         "cuisiner_avec",
-        "Recettes de l'utilisateur réalisables avec ces ingrédients (frigo), "
-        "classées par ingrédients manquants.",
+        "Recettes de l'utilisateur réalisables avec ces ingrédients, classées par "
+        "ingrédients manquants. Sans `ingredients` : le contenu de son frigo enregistré.",
         _obj({
             "ingredients": {"type": "array", "items": {"type": "string"}},
             "manque_max": {"type": "integer", "description": "ingrédients manquants maximum"},
-        }, ["ingredients"]),
+        }),
         PantryArgs, cook_with, "Je regarde ce que tu peux cuisiner…",
     ),
     Tool(
