@@ -56,6 +56,17 @@ class MinuteursTest {
     }
 
     @Test
+    fun `un depart annonce la recette a commencer`() {
+        Minuteurs.lancer(context, "r1", "Riz au lait", "Commencer", 1, depart = true)
+        Minuteurs.lancer(context, "r1", "Riz au lait", "Étape 2", 600)
+        Thread.sleep(1100)
+        Minuteurs.verifier(context)
+        assertTrue(notifications.allNotifications.any { it.extras.getString(Notification.EXTRA_TITLE) == "C'est l'heure de commencer : Riz au lait" })
+        Minuteurs.retirerDeparts(context)
+        assertEquals("Étape 2", un().nom)
+    }
+
+    @Test
     fun `boutons des notifications`() {
         Minuteurs.lancer(context, "r1", "Riz au lait", "Étape 2", 600)
         bouton("Pause")

@@ -84,7 +84,7 @@ internal object Notifications {
     }
 
     private fun terminee(context: Context, m: Minuteur): Notification =
-        base(context, if (annonceParEcran) EN_COURS else SONNERIE, m).setContentTitle(tr("{0} : prêt !", m.nom))
+        base(context, if (annonceParEcran) EN_COURS else SONNERIE, m).setContentTitle(m.annonce())
             .setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_ALARM)
             .setTimeoutAfter(DUREE_SONNERIE)
             .addAction(0, tr("Arrêter"), MinuteurReceiver.intention(context, MinuteurReceiver.RETIRER, m.id))

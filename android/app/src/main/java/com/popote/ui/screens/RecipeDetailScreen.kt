@@ -76,6 +76,7 @@ fun RecipeDetailScreen(
     // Ouvre l'assistant avec cette recette comme sujet (« cette recette »),
     // avec ou sans question déjà posée (ex. « par quoi remplacer les œufs ? »).
     onAskAssistant: (Recipe, String?) -> Unit = { _, _ -> },
+    onWithAnother: (Recipe, scale: Double) -> Unit = { _, _ -> },
     // Ouverte depuis « Cuisiner » sur l'accueil : directement en mode cuisine,
     // pour ce nombre de portions.
     startCooking: Boolean = false,
@@ -278,6 +279,11 @@ fun RecipeDetailScreen(
                         Box {
                             IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, tr("Plus")) }
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(tr("Cuisiner avec une autre recette")) },
+                                    leadingIcon = { Icon(Icons.Default.Restaurant, null) },
+                                    onClick = { menuOpen = false; onWithAnother(r, scale) },
+                                )
                                 DropdownMenuItem(
                                     text = { Text(tr("Modifier la recette")) },
                                     leadingIcon = { Icon(Icons.Default.Edit, null) },

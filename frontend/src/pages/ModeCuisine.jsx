@@ -87,7 +87,7 @@ function useWakeLock() {
 // Plusieurs minuteurs en parallèle. Calculés depuis leur heure de fin, pas
 // décrémentés seconde par seconde : un onglet en arrière-plan (où les
 // intervalles sont ralentis) reste juste.
-function useMinuteurs() {
+export function useMinuteurs() {
   const { t: traduire } = useAuth()
   const [timers, setTimers] = useState([])
   const [, setTick] = useState(0)
@@ -102,7 +102,7 @@ function useMinuteurs() {
       const finis = timersRef.current.filter(t => t.endsAt && t.endsAt <= now).map(t => t.id)
       if (finis.length) {
         sonnerie()
-        parler(timersRef.current.filter(t => finis.includes(t.id)).map(t => traduire('cuisine.timerReady', { label: t.label })).join(' '), traduire('common.locale'))
+        parler(timersRef.current.filter(t => finis.includes(t.id)).map(t => t.message || traduire('cuisine.timerReady', { label: t.recette ? `${t.recette}, ${t.label}` : t.label })).join(' '), traduire('common.locale'))
         setTimers(ts => ts.map(t => (finis.includes(t.id) ? { ...t, endsAt: null, remaining: 0, done: true } : t)))
       }
       setTick(n => n + 1)
@@ -111,8 +111,11 @@ function useMinuteurs() {
   }, [timers])
 
   const restant = (t) => (t.endsAt ? Math.max(0, Math.ceil((t.endsAt - Date.now()) / 1000)) : t.remaining)
-  const ajouter = useCallback((label, seconds) => {
+  // pour : { id, titre } de la recette, dans un repas qui en compte deux ;
+  // message : ce qui est dit à la fin, au lieu de « c'est prêt ».
+  const ajouter = useCallback((label, seconds, pour = {}) => {
     setTimers(ts => [...ts, {
+      recetteId: pour.id, recette: pour.titre, message: pour.message,
       id: `${Date.now()}-${Math.random()}`, label, total: seconds,
       remaining: seconds, endsAt: Date.now() + seconds * 1000, done: false,
     }])
@@ -124,7 +127,8 @@ function useMinuteurs() {
       : { ...t, endsAt: Date.now() + t.remaining * 1000 }
   }))
   const retirer = (id) => setTimers(ts => ts.filter(t => t.id !== id))
-  return { timers, ajouter, basculer, retirer, restant }
+  const retirerDe = (recetteId) => setTimers(ts => ts.filter(t => t.recetteId !== recetteId))
+  return { timers, ajouter, basculer, retirer, retirerDe, restant }
 }
 
 // Tous les ingrédients aux portions voulues, à cocher pendant qu'on les sort.
@@ -147,25 +151,33 @@ function ListeIngredients({ ingredients, scale, prets, onToggle, className = '' 
 }
 
 export default function ModeCuisine() {
-  const { t } = useAuth()
-  const dire = (texte) => parler(texte, t('common.locale'))
   const { id } = useParams()
   const navigate = useNavigate()
-  const qc = useQueryClient()
   const [params] = useSearchParams()
   const scale = lireEchelle(params)
   const fiche = avecEchelle(`/recettes/${id}`, scale)
+  const minuteurs = useMinuteurs()
+  const [voix, setVoix] = useState(false)
+  return <CuisineRecette id={id} scale={scale} sortie={fiche} minuteurs={minuteurs} voix={voix} setVoix={setVoix} onFini={() => navigate(fiche)} />
+}
+
+// Une recette aux fourneaux. Dans un repas complet il y en a deux, montées en
+// même temps pour que chacune garde son étape : seule celle qui est `actif`
+// s'affiche, parle et écoute.
+export function CuisineRecette({ id, scale, sortie, minuteurs, voix, setVoix, onFini, actif = true, onglets = null }) {
+  const { t } = useAuth()
+  const dire = (texte) => parler(texte, t('common.locale'))
+  const qc = useQueryClient()
   // -1 : la mise en place, avant la première étape.
   const [position, setPosition] = useState(-1)
   const [prets, setPrets] = useState(() => new Set())
   const [showIngredients, setShowIngredients] = useState(false)
-  const [voix, setVoix] = useState(false)
   const [entendu, setEntendu] = useState('')
   const [fin, setFin] = useState(false)
   const [note, setNote] = useState(null)
   const [enregistrement, setEnregistrement] = useState(false)
   const ecranAllume = useWakeLock()
-  const { timers, ajouter, basculer, retirer, restant } = useMinuteurs()
+  const { timers, basculer, retirer, restant } = minuteurs
 
   const { data: brute, isError } = useQuery({
     queryKey: ['recipe', id], queryFn: () => getRecipe(id),
@@ -181,6 +193,7 @@ export default function ModeCuisine() {
   const enPlace = stepIdx < 0
   const step = steps[stepIdx]
   const toggle = (i) => setPrets(p => { const n = new Set(p); if (!n.delete(i)) n.add(i); return n })
+  const ajouter = (label, secondes) => minuteurs.ajouter(label, secondes, onglets ? { id, titre: recipe.title } : {})
   const timerSec = step ? parseStepTime(step.text) : null
 
   useEffect(() => { trackCookingMode() }, [])
@@ -210,17 +223,18 @@ export default function ModeCuisine() {
 
   // En mode mains libres, chaque nouvelle étape est lue à voix haute.
   useEffect(() => {
+    if (!actif) return
     if (voix && enPlace) dire(t('cuisine.miseEnPlace'))
     if (voix && step) dire(`${t('cuisine.step', { n: stepIdx + 1 })}. ${step.text}`)
-  }, [voix, stepIdx])
+  }, [voix, actif, stepIdx])
 
   useEffect(() => {
-    if (!voix || !SpeechRecognition) return
+    if (!voix || !actif || !SpeechRecognition) return
     const rec = new SpeechRecognition()
     rec.lang = t('common.locale')
     rec.continuous = true
     rec.interimResults = false
-    let actif = true
+    let ecoute = true
     rec.onresult = (event) => {
       // Ignore ce que l'appli dit elle-même (lecture de l'étape).
       if (window.speechSynthesis?.speaking) return
@@ -231,17 +245,18 @@ export default function ModeCuisine() {
     }
     // Chrome coupe la reconnaissance après un silence : on la relance tant
     // que le mode mains libres est actif.
-    rec.onend = () => { if (actif) { try { rec.start() } catch { /* déjà relancée */ } } }
+    rec.onend = () => { if (ecoute) { try { rec.start() } catch { /* déjà relancée */ } } }
     rec.onerror = (e) => {
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { actif = false; setVoix(false) }
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { ecoute = false; setVoix(false) }
     }
     try { rec.start() } catch { /* ignore */ }
-    return () => { actif = false; rec.onend = null; rec.stop() }
-  }, [voix])
+    return () => { ecoute = false; rec.onend = null; rec.stop() }
+  }, [voix, actif])
 
   useEffect(() => () => window.speechSynthesis?.cancel(), [])
 
   useEffect(() => {
+    if (!actif) return
     const onKey = (e) => {
       if (e.target.tagName === 'INPUT') return
       if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); actions.current.next() }
@@ -249,7 +264,7 @@ export default function ModeCuisine() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [actif])
 
   const ajouterManuel = () => {
     const min = parseFloat((window.prompt(t('cuisine.timerPrompt'), '5') || '').replace(',', '.'))
@@ -264,7 +279,8 @@ export default function ModeCuisine() {
       qc.invalidateQueries({ queryKey: ['recipes'] })
       qc.invalidateQueries({ queryKey: ['cook-history', id] })
     } finally {
-      navigate(fiche)
+      setFin(false)
+      onFini()
     }
   }
 
@@ -278,10 +294,11 @@ export default function ModeCuisine() {
 
   const parEtape = useMemo(() => ingredientsParEtape(recipe?.ingredients || [], steps), [recipe?.ingredients, recipe?.steps])
 
+  if (!actif) return null
   if (isError) return (
     <div className="fixed inset-0 z-50 bg-nuit flex flex-col items-center justify-center gap-4">
       <p>{t('cuisine.loadError')}</p>
-      <Link to={fiche} className="text-orange-400 hover:underline">{t('detail.back')}</Link>
+      <Link to={sortie} className="text-orange-400 hover:underline">{t('detail.back')}</Link>
     </div>
   )
   if (!recipe) return <div className="fixed inset-0 z-50 bg-nuit flex items-center justify-center">{t('common.loading')}</div>
@@ -303,10 +320,11 @@ export default function ModeCuisine() {
 
       {/* En-tête */}
       <div className="relative flex items-center gap-2 p-2 sm:px-6">
-        <Link to={fiche} className={`${outil} glass`}>{t('cuisine.exit')}</Link>
+        <Link to={sortie} className={`${outil} glass`}>{t('cuisine.exit')}</Link>
         <span className="flex-1 min-w-0 font-semibold truncate text-center">{recipe.title}</span>
         <span className="px-2 text-gray-600 font-semibold flex-shrink-0">{steps.length && !enPlace ? `${stepIdx + 1} / ${steps.length}` : ''}</span>
       </div>
+      {onglets}
       <div className="relative mx-2 sm:mx-6 h-1 rounded-full bg-white/10" aria-hidden="true">
         <div className="h-1 rounded-full bg-cta transition-all duration-300"
           style={{ width: `${steps.length ? ((stepIdx - debut + 1) / (steps.length - debut)) * 100 : 0}%` }} />
@@ -341,8 +359,8 @@ export default function ModeCuisine() {
             <div key={m.id} className={`flex-shrink-0 flex items-center gap-2 pl-4 pr-1 h-12 rounded-full font-bold ${
               m.done ? 'bg-green-600 text-white animate-pulse' : 'glass'
             }`}>
-              <span className="text-xs font-semibold">{m.label}</span>
-              <span>{m.done ? t('cuisine.ready') : formatTime(restant(m))}</span>
+              <span className="text-xs font-semibold max-w-56 truncate">{m.recette && m.recetteId !== id ? `${m.recette} · ${m.label}` : m.label}</span>
+              <span>{m.done ? t(m.message ? 'repas.now' : 'cuisine.ready') : formatTime(restant(m))}</span>
               {!m.done && (
                 <button onClick={() => basculer(m.id)} className="w-11 h-11" title={m.endsAt ? t('timer.pause') : t('timer.resume')}>
                   {m.endsAt ? '⏸' : '▶'}
@@ -421,7 +439,7 @@ export default function ModeCuisine() {
             <button onClick={terminer} disabled={enregistrement} className="btn-cta w-full">{t('cuisine.markCooked')}</button>
             <div className="flex justify-between gap-4 text-sm">
               <button onClick={() => setFin(false)} className="h-11 text-gray-600 hover:underline">{t('cuisine.backToSteps')}</button>
-              <Link to={fiche} className="h-11 inline-flex items-center text-gray-600 hover:underline">{t('cuisine.exitWithoutRating')}</Link>
+              <button onClick={() => { setFin(false); onFini() }} className="h-11 text-gray-600 hover:underline">{t('cuisine.exitWithoutRating')}</button>
             </div>
           </div>
         </div>

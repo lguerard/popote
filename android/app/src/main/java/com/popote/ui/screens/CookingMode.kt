@@ -83,6 +83,9 @@ fun CookingModeOverlay(
     scale: Double = 1.0,
     onExit: () -> Unit,
     onCooked: (rating: Int?) -> Unit,
+    onSansNote: () -> Unit = onExit,
+    // Repas complet : de quoi passer d'une recette à l'autre.
+    onglets: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
     val ingredients = recipe.ingredients
@@ -120,12 +123,9 @@ fun CookingModeOverlay(
         }
     }
 
-    // Demandée au premier minuteur : c'est là qu'on comprend à quoi elle sert.
-    val notifier = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { oui -> if (oui) Minuteurs.montrerEnCours(context) }
+    val autoriser = autorisationNotifications()
     fun startTimer(label: String, seconds: Int) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) notifier.launch(Manifest.permission.POST_NOTIFICATIONS)
+        autoriser()
         Minuteurs.lancer(context, recipe.id, recipe.title, label, seconds)
         now = System.currentTimeMillis()
     }
@@ -158,7 +158,7 @@ fun CookingModeOverlay(
         while (System.currentTimeMillis() - debut < Notifications.DUREE_SONNERIE) {
             Notifications.bip(context)
             delay(1800)
-            voix.dire(timers.filter { it.fini }.joinToString(" ") { tr("{0} : prêt !", it.nom) })
+            voix.dire(timers.filter { it.fini }.joinToString(" ") { it.annonce() })
             delay(8000)
         }
     }
@@ -218,6 +218,8 @@ fun CookingModeOverlay(
                 } else Spacer(Modifier.size(48.dp))
             }
 
+            onglets()
+
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (pageCount in 1..24) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -266,7 +268,7 @@ fun CookingModeOverlay(
                     ) {
                         Row(Modifier.padding(start = 14.dp, end = 4.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                if (t.fini) tr("{0} : prêt !", nom) else "$nom ${formatSeconds(left)}${if (t.fin == null) " ⏸" else ""}",
+                                if (t.fini) t.annonce(nom) else "$nom ${formatSeconds(left)}${if (t.fin == null) " ⏸" else ""}",
                                 fontWeight = FontWeight.Bold,
                             )
                             IconButton(onClick = { Minuteurs.retirer(context, t.id) }, modifier = Modifier.size(40.dp)) {
@@ -410,8 +412,20 @@ fun CookingModeOverlay(
             confirmButton = {
                 Button(onClick = { finished = false; Minuteurs.retirerDe(context, recipe.id); onCooked(finalRating) }) { Text(tr("Marquer comme cuisinée")) }
             },
-            dismissButton = { TextButton(onClick = { finished = false; onExit() }) { Text(tr("Sortir sans noter")) } },
+            dismissButton = { TextButton(onClick = { finished = false; onSansNote() }) { Text(tr("Sortir sans noter")) } },
         )
+    }
+}
+
+/** Demande au besoin le droit de notifier : au premier minuteur, c'est là qu'on comprend à quoi il sert. */
+@Composable
+internal fun autorisationNotifications(): () -> Unit {
+    val context = LocalContext.current
+    val demande = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { oui -> if (oui) Minuteurs.montrerEnCours(context) }
+    return {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) demande.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 }
 

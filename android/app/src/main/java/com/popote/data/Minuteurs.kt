@@ -23,7 +23,13 @@ data class Minuteur(
     /** Secondes restantes quand il est en pause. */
     val reste: Int,
     val fini: Boolean = false,
+    /** Repas complet : annonce qu'il est temps de commencer la recette. */
+    val depart: Boolean = false,
 ) {
+    /** Ce qui s'affiche et se dit à la fin. */
+    fun annonce(titre: String = nom): String =
+        if (depart) tr("C'est l'heure de commencer : {0}", recette) else tr("{0} : prêt !", titre)
+
     fun resteA(maintenant: Long): Int =
         if (fin != null) ((fin - maintenant + 999) / 1000).toInt().coerceAtLeast(0) else reste
 }
@@ -54,11 +60,11 @@ object Minuteurs {
     }
 
     @Synchronized
-    fun lancer(context: Context, recetteId: String, recette: String, nom: String, secondes: Int) {
+    fun lancer(context: Context, recetteId: String, recette: String, nom: String, secondes: Int, depart: Boolean = false) {
         charger(context)
         val id = prefs(context).getInt("suivant", 1)
         prefs(context).edit { putInt("suivant", id + 1) }
-        appliquer(context, Minuteur(id, recetteId, recette, nom, System.currentTimeMillis() + secondes * 1000L, secondes))
+        appliquer(context, Minuteur(id, recetteId, recette, nom, System.currentTimeMillis() + secondes * 1000L, secondes, depart = depart))
     }
 
     /** Pause, ou reprise là où il en était. */
@@ -88,6 +94,9 @@ object Minuteurs {
     /** Recette terminée : ses minuteurs n'ont plus de raison de sonner. */
     fun retirerDe(context: Context, recetteId: String) =
         _liste.value.filter { it.recetteId == recetteId }.forEach { retirer(context, it.id) }
+
+    /** Repas réorganisé : les départs annoncés avant ne valent plus. */
+    fun retirerDeparts(context: Context) = _liste.value.filter { it.depart }.forEach { retirer(context, it.id) }
 
     /**
      * Fait sonner ceux dont l'heure est passée. Appelé par le réveil d'Android
