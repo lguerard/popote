@@ -205,6 +205,7 @@ class MainActivity : ComponentActivity() {
                         onOpenTab = { route -> openTab(route) },
                         onAddClick = { navController.navigate("add") },
                         onSettingsClick = { navController.navigate("settings") },
+                        onYearClick = { navController.navigate("year") },
                         onAchievementsClick = { navController.navigate("achievements") },
                         onAssistantClick = { openAssistant() },
                     )
@@ -265,6 +266,12 @@ class MainActivity : ComponentActivity() {
                             navController.navigate("recipe/$id") { popUpTo("home") }
                         },
                         onOpenRecipe = { id -> navController.navigate("recipe/$id") },
+                    )
+                }
+                composable("year") {
+                    YearScreen(
+                        onBack = { navController.popBackStack() },
+                        onRecipeClick = { id -> navController.navigate("recipe/$id") },
                     )
                 }
                 composable("achievements") {

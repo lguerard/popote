@@ -367,6 +367,7 @@ class RecipeRepository(private val context: Context) {
     suspend fun suggestMeals(request: SuggestMealsRequest): List<MealSuggestion> = api().suggestMeals(request)
     suspend fun deleteMealPlan(id: String) = api().deleteMealPlan(id)
 
+    suspend fun getYear(year: Int): CuisineYear = api().getYear(year)
     suspend fun getAchievements(): List<Achievement> = api().getAchievements()
     suspend fun trackCookingMode() = try { api().trackCookingMode() } catch (_: Exception) {}
 

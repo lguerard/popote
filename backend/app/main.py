@@ -16,6 +16,7 @@ from .api.public import router as public_router
 from .api.extract import router as extract_router, sweep_stuck_extractions
 from .api.shopping import router as shopping_router
 from .api.pantry import router as pantry_router
+from .api.stats import router as stats_router
 from .api.meal_plan import router as meal_plan_router
 from .api.achievements import router as achievements_router
 from .api.sharing import router as sharing_router
@@ -130,6 +131,7 @@ app.include_router(public_router, prefix="/api")
 app.include_router(sharing_router, prefix="/api")
 app.include_router(backup_router, prefix="/api")
 app.include_router(assistant_router, prefix="/api")
+app.include_router(stats_router, prefix="/api")
 app.include_router(integrations_router, prefix="/api")
 # NutriTrace lit les recettes comme chez Mealie : adresse <popote>/api/mealie
 app.include_router(mealie_router, prefix="/api")

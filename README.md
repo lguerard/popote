@@ -51,6 +51,8 @@ brut, ou photo — accompagnée d'une application Android native.
 - Planning : calories et macros par jour et en moyenne, et « Remplir les jours
   libres » (temps maximum en semaine, recettes jamais cuisinées, ingrédients en
   commun), proposé avant d'être ajouté
+- **Mon année en cuisine** : calendrier des jours cuisinés, plats les plus faits,
+  catégories, et recettes ajoutées il y a longtemps mais jamais essayées
 - Liste de courses : les rayons se rangent dans l'ordre de ton magasin, aussi
   pour le lien du foyer
 - Appli Android : la cuisine du site en décor (accueil et mode cuisine), les

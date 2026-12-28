@@ -11,6 +11,7 @@ const NAV = [
   { to: '/planning', label: 'nav.planning', emoji: '📅' },
   { to: '/courses', label: 'nav.shopping', emoji: '🛒' },
   { to: '/partager', label: 'nav.share', emoji: '👥', title: 'nav.shareTitle' },
+  { to: '/annee', label: 'nav.year', emoji: '📊', title: 'nav.yearTitle' },
   { to: '/succes', label: 'nav.achievements', emoji: '🏆' },
 ]
 
