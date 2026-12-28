@@ -60,7 +60,7 @@ interface PopoteApi {
 
     @Multipart
     @POST("api/extract/image")
-    suspend fun extractImage(@Part file: okhttp3.MultipartBody.Part): ExtractionResponse
+    suspend fun extractImages(@Part pages: List<okhttp3.MultipartBody.Part>): ExtractionResponse
 
     @GET("api/tasks/{id}")
     suspend fun getTask(@Path("id") id: String): Recipe

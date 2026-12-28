@@ -34,14 +34,15 @@ export const toggleFavorite = (id) => api.post(`/recipes/${id}/favorite`).then(r
 export const analyzeNutrition = (id) => api.post(`/recipes/${id}/nutrition`).then(r => r.data)
 export const uploadThumbnail = (id, file) => {
   const form = new FormData()
-  form.append('file', file)
+  for (const f of files) form.append('file', f)
   return api.post(`/recipes/${id}/thumbnail`, form, { headers: { 'Content-Type': 'multipart/form-data' } }).then(r => r.data)
 }
 export const generateThumbnail = (id) => api.post(`/recipes/${id}/thumbnail/generate`).then(r => r.data)
 export const submitExtraction = (input) => api.post('/extract', { input }).then(r => r.data)
-export const submitImageExtraction = (file) => {
+/** Les photos d'UNE recette, dans l'ordre des pages. */
+export const submitImageExtraction = (files) => {
   const form = new FormData()
-  form.append('file', file)
+  for (const f of files) form.append('file', f)
   return api.post('/extract/image', form, { headers: { 'Content-Type': 'multipart/form-data' } }).then(r => r.data)
 }
 export const getTaskStatus = (id) => api.get(`/tasks/${id}`).then(r => r.data)
@@ -51,7 +52,7 @@ export const submitBatchExtraction = (text) => api.post('/extract/batch', { text
 export const downloadBackup = () => api.get('/backup', { responseType: 'blob' })
 export const importBackup = (file, onProgress) => {
   const form = new FormData()
-  form.append('file', file)
+  for (const f of files) form.append('file', f)
   return api.post('/backup/import', form, {
     onUploadProgress: (e) => e.total && onProgress?.(e.loaded / e.total),
     timeout: 0,

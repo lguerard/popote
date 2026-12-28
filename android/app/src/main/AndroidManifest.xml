@@ -4,7 +4,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.CAMERA" />
 
     <!-- Minuteurs : ils sonnent à l'heure même écran éteint, avec le décompte
          en notification (demandée au premier minuteur lancé). -->
@@ -44,6 +43,16 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- Photo prise avec l'appareil du téléphone : il l'écrit dans notre
+             cache par ce lien (aucune permission caméra nécessaire). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.photos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/photos" />
+        </provider>
 
         <receiver android:name=".data.MinuteurReceiver" android:exported="false" />
     </application>

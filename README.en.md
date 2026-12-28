@@ -20,7 +20,7 @@ The app and the recipes it produces are in French.
 - **Websites** via headless Playwright (Marmiton, 750g, etc.)
 - **Free text** in any language — automatically converted to French
 - **Photo / OCR** — send a photo of a cookbook page or a handwritten
-  card, from the website or the Android app
+  card, up to 4 pages for one recipe, from the website or the Android app
 - **Several links at once** (saved reels, bookmarks…): pasted in bulk,
   extracted one after another, skipping the ones already imported
 

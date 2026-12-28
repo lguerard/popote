@@ -254,6 +254,8 @@ _VISION_TIMEOUT_SECONDS = 150
 # réduisent eux-mêmes l'image (~900 px pour Gemma) ; envoyer 12 Mpx ne fait
 # qu'allonger l'envoi, et Claude refuse les images de plus de 5 Mo.
 _MAX_IMAGE_SIDE = 2000
+# Place gardée pour la consigne et le schéma, voir page_side.
+_IMAGE_PROMPT_TOKENS = 1500
 
 
 def ollama_options(num_predict: int, temperature: float = 0) -> dict:
@@ -316,7 +318,22 @@ def build_ollama_request(
     )
 
 
-def prepare_image(image_bytes: bytes, mime_type: str) -> tuple[bytes, str]:
+def page_side(pages: int) -> int:
+    """Côté le plus long de chaque photo quand il y en a plusieurs.
+
+    Les modèles locaux se partagent une fenêtre de contexte commune
+    (ollama_num_ctx) entre les images, la consigne et la réponse : quatre
+    photos en pleine taille la rempliraient, et Ollama couperait le début
+    sans prévenir. On compte 28 × 28 pixels par token (le plus gourmand des
+    modèles courants) et des photos au format 4:3.
+    """
+    if pages < 2 or settings.use_claude:
+        return _MAX_IMAGE_SIDE
+    tokens = max(settings.ollama_num_ctx - NUM_PREDICT_RECIPE - _IMAGE_PROMPT_TOKENS, 1000)
+    return min(_MAX_IMAGE_SIDE, int((tokens / pages * 28 * 28 * 4 / 3) ** 0.5))
+
+
+def prepare_image(image_bytes: bytes, mime_type: str, max_side: int = _MAX_IMAGE_SIDE) -> tuple[bytes, str]:
     """Photo réduite (JPEG) si elle est inutilement grande, sinon telle quelle."""
     try:
         import io
@@ -324,10 +341,10 @@ def prepare_image(image_bytes: bytes, mime_type: str) -> tuple[bytes, str]:
         from PIL import Image, ImageOps
 
         image = Image.open(io.BytesIO(image_bytes))
-        if max(image.size) <= _MAX_IMAGE_SIDE and len(image_bytes) <= 4 * 1024 * 1024:
+        if max(image.size) <= max_side and len(image_bytes) <= 4 * 1024 * 1024:
             return image_bytes, mime_type
         image = ImageOps.exif_transpose(image).convert("RGB")
-        image.thumbnail((_MAX_IMAGE_SIDE, _MAX_IMAGE_SIDE))
+        image.thumbnail((max_side, max_side))
         out = io.BytesIO()
         image.save(out, format="JPEG", quality=90)
         return out.getvalue(), "image/jpeg"
@@ -336,17 +353,26 @@ def prepare_image(image_bytes: bytes, mime_type: str) -> tuple[bytes, str]:
         return image_bytes, mime_type
 
 
+def photo_question(pages: int) -> str:
+    if pages < 2:
+        return "Voici la photo à analyser."
+    return (
+        f"Voici {pages} photos d'une même recette (pages ou parties qui se suivent) : "
+        "réunis-les en une seule recette complète, sans répéter ce qui apparaît deux fois."
+    )
+
+
 def build_vision_request(
-    image_b64: str, prompt: str, *, system: str | None = None, num_predict: int,
+    image_b64: str | list[str], prompt: str, *, system: str | None = None, num_predict: int,
     format: dict | str | None = None, temperature: float = 0, model: str | None = None,
 ) -> dict:
-    """Corps /api/chat avec une image, pour le modèle de vision configuré.
+    """Corps /api/chat avec une image (ou plusieurs), pour le modèle de vision configuré.
 
     ``model`` remplace le modèle configuré : l'évaluation des modèles
     (app/scripts/model_eval) envoie ainsi exactement la requête de la prod.
     """
     messages = [{"role": "system", "content": system}] if system else []
-    messages.append({"role": "user", "content": prompt, "images": [image_b64]})
+    messages.append({"role": "user", "content": prompt, "images": [image_b64] if isinstance(image_b64, str) else image_b64})
     return ollama_chat_request(
         messages, model=model or settings.vision_model, num_predict=num_predict,
         temperature=temperature, format=format,
@@ -354,11 +380,11 @@ def build_vision_request(
 
 
 def build_image_recipe_request(
-    image_b64: str, *, use_schema: bool = True, temperature: float = 0, model: str | None = None,
+    image_b64: str | list[str], *, use_schema: bool = True, temperature: float = 0, model: str | None = None,
     target_lang: str = DEFAULT_TARGET_LANG,
 ) -> dict:
     return build_vision_request(
-        image_b64, "Voici la photo à analyser.", system=image_recipe_prompt(target_lang),
+        image_b64, photo_question(1 if isinstance(image_b64, str) else len(image_b64)), system=image_recipe_prompt(target_lang),
         num_predict=NUM_PREDICT_RECIPE, temperature=temperature,
         format=RECIPE_JSON_SCHEMA if use_schema else "json", model=model,
     )
@@ -402,10 +428,11 @@ async def reconstruct_recipe_with_llm(text: str, target_lang: str = DEFAULT_TARG
     return data
 
 
-async def extract_recipe_from_image(
-    image_bytes: bytes, mime_type: str = "image/jpeg", target_lang: str = DEFAULT_TARGET_LANG,
+async def extract_recipe_from_images(
+    pages: list[tuple[bytes, str]], target_lang: str = DEFAULT_TARGET_LANG,
 ) -> dict:
-    """Photo d'une recette → recette normalisée en UN appel au modèle de vision.
+    """Photos (octets, type MIME) d'une recette → recette normalisée, en UN
+    appel au modèle de vision, qui voit toutes les pages ensemble.
 
     Renvoie {"error": ...} si la photo ne montre pas de recette écrite (plat,
     menu…) ; lève si le modèle ne répond pas ou n'accepte pas les images :
@@ -413,13 +440,14 @@ async def extract_recipe_from_image(
     """
     import base64
 
-    image_bytes, mime_type = prepare_image(image_bytes, mime_type)
+    side = page_side(len(pages))
+    pages = [prepare_image(data, mime, side) for data, mime in pages]
 
     async def ask(temperature: float) -> dict:
         if settings.use_claude:
-            return await _extract_claude_image(image_bytes, mime_type, target_lang)
+            return await _extract_claude_images(pages, target_lang)
         return await _extract_ollama_image(
-            base64.standard_b64encode(image_bytes).decode(), temperature, target_lang,
+            [base64.standard_b64encode(data).decode() for data, _ in pages], temperature, target_lang,
         )
 
     return await _retry_unreadable(ask)
@@ -652,13 +680,13 @@ async def _chat_ollama(text: str, system: str = SYSTEM_PROMPT, temperature: floa
 
 
 async def _extract_ollama_image(
-    image_b64: str, temperature: float = 0, target_lang: str = DEFAULT_TARGET_LANG,
+    images_b64: list[str], temperature: float = 0, target_lang: str = DEFAULT_TARGET_LANG,
 ) -> dict:
     checker = asyncio.create_task(_check_offload(settings.vision_model))
     try:
         async with httpx.AsyncClient(timeout=_VISION_TIMEOUT_SECONDS) as client:
             resp = await post_ollama_chat(client, lambda use_schema: build_image_recipe_request(
-                image_b64, use_schema=use_schema, temperature=temperature, target_lang=target_lang,
+                images_b64, use_schema=use_schema, temperature=temperature, target_lang=target_lang,
             ))
             return parse_llm_content(resp.json()["message"]["content"])
     except httpx.TimeoutException:
@@ -733,11 +761,11 @@ async def ask_claude(
     return claude_text(message)
 
 
-async def _extract_claude_image(
-    image_bytes: bytes, mime_type: str, target_lang: str = DEFAULT_TARGET_LANG,
+async def _extract_claude_images(
+    pages: list[tuple[bytes, str]], target_lang: str = DEFAULT_TARGET_LANG,
 ) -> dict:
     return parse_llm_content(await ask_claude(
-        [claude_image_block(image_bytes, mime_type), {"type": "text", "text": "Voici la photo à analyser."}],
+        [*(claude_image_block(data, mime) for data, mime in pages), {"type": "text", "text": photo_question(len(pages))}],
         system=image_recipe_prompt(target_lang),
     ))
 

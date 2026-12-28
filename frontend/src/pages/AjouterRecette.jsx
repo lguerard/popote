@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { submitExtraction, submitImageExtraction } from '../api'
 import StatutExtraction from '../components/StatutExtraction'
+import PhotosRecette from '../components/PhotosRecette'
 import ImportGroupe, { countLinks } from '../components/ImportGroupe'
 import { useAuth } from '../auth'
 
@@ -15,12 +16,10 @@ export default function AjouterRecette() {
   const { t } = useAuth()
   const [tab, setTab] = useState('url')
   const [input, setInput] = useState('')
-  const [imageFile, setImageFile] = useState(null)
-  const [imagePreview, setImagePreview] = useState(null)
+  const [photos, setPhotos] = useState([])
   const [loading, setLoading] = useState(false)
   const [recipeId, setRecipeId] = useState(null)
   const [error, setError] = useState(null)
-  const fileRef = useRef(null)
   const [params, setParams] = useSearchParams()
   const partageTraite = useRef(false)
 
@@ -53,19 +52,12 @@ export default function AjouterRecette() {
     }
   }
 
-  const handleImageChange = (e) => {
-    const file = e.target.files[0]
-    if (!file) return
-    setImageFile(file)
-    setImagePreview(URL.createObjectURL(file))
-  }
-
   const handleSubmitImage = async (e) => {
     e.preventDefault()
-    if (!imageFile) return
+    if (!photos.length) return
     setLoading(true); setError(null)
     try {
-      const res = await submitImageExtraction(imageFile)
+      const res = await submitImageExtraction(photos)
       setRecipeId(res.recipe_id)
     } catch (err) {
       setError(err.response?.data?.detail || t('ajouter.ocrError'))
@@ -133,24 +125,10 @@ export default function AjouterRecette() {
 
       {tab === 'photo' && (
         <form onSubmit={handleSubmitImage} className="space-y-4">
-          <input ref={fileRef} type="file" accept="image/*" capture="environment" onChange={handleImageChange} className="hidden" />
-          {imagePreview ? (
-            <div className="relative">
-              <img src={imagePreview} alt={t('ajouter.preview')} className="w-full rounded-xl max-h-80 object-contain bg-gray-50 border border-gray-200" />
-              <button type="button" onClick={() => { setImageFile(null); setImagePreview(null) }}
-                className="absolute top-2 right-2 bg-white rounded-full w-8 h-8 flex items-center justify-center shadow text-gray-600 hover:text-red-500">×</button>
-            </div>
-          ) : (
-            <button type="button" onClick={() => fileRef.current?.click()}
-              className="w-full h-48 border-2 border-dashed border-gray-200 rounded-xl flex flex-col items-center justify-center gap-3 text-gray-400 hover:border-orange-300 hover:text-orange-500 transition-colors bg-white">
-              <span className="text-5xl">📷</span>
-              <span className="font-medium">{t('ajouter.takePhoto')}</span>
-              <span className="text-sm">{t('ajouter.photoKinds')}</span>
-            </button>
-          )}
+          <PhotosRecette photos={photos} onChange={setPhotos} />
           {error && <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm">{error}</div>}
-          <button type="submit" disabled={loading || !imageFile} className="w-full py-3 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed text-cta-ink font-semibold rounded-xl transition-colors">
-            {loading ? t('ajouter.ocrRunning') : t('ajouter.extractPhoto')}
+          <button type="submit" disabled={loading || !photos.length} className="w-full py-3 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed text-cta-ink font-semibold rounded-xl transition-colors">
+            {loading ? t('ajouter.ocrRunning') : t(photos.length > 1 ? 'ajouter.extractPhotos' : 'ajouter.extractPhoto', { n: photos.length })}
           </button>
           <p className="text-xs text-gray-400 text-center">
             {t('ajouter.ocrHint')}

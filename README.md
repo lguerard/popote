@@ -19,7 +19,8 @@ brut, ou photo — accompagnée d'une application Android native.
 - **Texte libre** en n'importe quelle langue — converti automatiquement en
   français
 - **Photo / OCR** — envoyez la photo d'une page de livre de cuisine
-  ou d'une fiche manuscrite, depuis le site ou l'appli Android
+  ou d'une fiche manuscrite, jusqu'à 4 pages pour une même recette, depuis
+  le site ou l'appli Android
 - **Plusieurs liens d'un coup** (reels enregistrés, favoris…) : collés en
   vrac, extraits l'un après l'autre, sans réimporter ceux déjà présents
 

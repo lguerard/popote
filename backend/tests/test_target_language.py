@@ -112,7 +112,7 @@ def test_ollama_extraction_sends_the_account_language(monkeypatch):
 
 def test_ollama_photo_sends_the_account_language(monkeypatch):
     systems = _patch_ollama(monkeypatch)
-    asyncio.run(llm_service.extract_recipe_from_image(b"img", "image/png", "en"))
+    asyncio.run(llm_service.extract_recipe_from_images([(b"img", "image/png")], "en"))
     assert systems == [llm_service.image_recipe_prompt("en")]
 
 
@@ -144,7 +144,7 @@ def _fake_anthropic(monkeypatch):
 def test_claude_extraction_and_photo_send_the_account_language(monkeypatch):
     calls = _fake_anthropic(monkeypatch)
     asyncio.run(llm_service.extract_recipe_with_llm("soup", "en"))
-    asyncio.run(llm_service.extract_recipe_from_image(b"img", "image/png", "en"))
+    asyncio.run(llm_service.extract_recipe_from_images([(b"img", "image/png")], "en"))
     asyncio.run(llm_service.extract_recipe_with_llm("soupe"))
     assert [c["system"] for c in calls] == [
         llm_service.system_prompt("en"), llm_service.image_recipe_prompt("en"), llm_service.SYSTEM_PROMPT,
@@ -249,7 +249,7 @@ def test_submit_endpoints_pass_the_account_language(monkeypatch):
             return b"img"
 
     tasks = BackgroundTasks()
-    asyncio.run(extract_api.submit_image_extraction(tasks, file=_Upload(), db=_FakeDb(), user=user))
+    asyncio.run(extract_api.submit_image_extraction(tasks, file=[_Upload()], db=_FakeDb(), user=user))
     assert tasks.tasks[0].func is extract_api._run_image_extraction and tasks.tasks[0].args[-1] == "en"
 
 

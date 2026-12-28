@@ -95,13 +95,17 @@ class AddRecipeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Photo choisie dans la galerie ou prise à l'instant. */
-    fun submitImage(uri: Uri) = startExtraction {
+    /** Les photos d'une seule recette, dans l'ordre des pages. */
+    fun submitImages(pages: List<Uri>) = startExtraction {
         val resolver = getApplication<Application>().contentResolver
-        val mime = resolver.getType(uri) ?: "image/jpeg"
-        val bytes = withContext(Dispatchers.IO) {
-            resolver.openInputStream(uri)?.use { it.readBytes() }
-        } ?: throw Exception(tr("Impossible de lire la photo"))
-        repo.extractImage(bytes, mime)
+        val lues = withContext(Dispatchers.IO) {
+            pages.map { uri ->
+                val octets = try { resolver.openInputStream(uri)?.use { it.readBytes() } } catch (_: java.io.IOException) { null }
+                    ?: throw Exception(tr("Impossible de lire la photo"))
+                octets to (resolver.getType(uri) ?: "image/jpeg")
+            }
+        }
+        repo.extractImages(lues)
     }
 
     private fun startExtraction(failureHint: String? = null, start: suspend () -> ExtractionResponse) {

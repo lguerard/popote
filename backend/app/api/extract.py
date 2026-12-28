@@ -128,17 +128,24 @@ async def get_tasks_status(
     return [by_id[i] for i in wanted if i in by_id]
 
 
+# Au-delà, un modèle local n'a plus la place de lire chaque page.
+MAX_PHOTOS = 4
+
+
 @router.post("/extract/image", response_model=ExtractionResponse, status_code=202)
 async def submit_image_extraction(
     background_tasks: BackgroundTasks,
-    file: UploadFile = File(...),
+    # Un champ `file` par photo : une appli plus ancienne en envoie un seul.
+    file: list[UploadFile] = File(...),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(current_user),
 ):
-    if not file.content_type or not file.content_type.startswith("image/"):
+    """Une recette photographiée, sur quatre pages au plus, dans l'ordre."""
+    if len(file) > MAX_PHOTOS:
+        raise HTTPException(400, f"{MAX_PHOTOS} photos au plus par recette")
+    if any(not f.content_type or not f.content_type.startswith("image/") for f in file):
         raise HTTPException(400, "Fichier image requis (JPEG, PNG, WEBP…)")
-    image_bytes = await file.read()
-    mime_type = file.content_type
+    pages = [(await f.read(), f.content_type) for f in file]
 
     recipe = Recipe(title="OCR en cours…", status=ExtractionStatus.pending,
                     owner_id=user.id)
@@ -146,7 +153,7 @@ async def submit_image_extraction(
     await db.commit()
     await db.refresh(recipe)
 
-    background_tasks.add_task(_run_image_extraction, recipe.id, image_bytes, mime_type, user.language)
+    background_tasks.add_task(_run_image_extraction, recipe.id, pages, user.language)
 
     return ExtractionResponse(
         recipe_id=recipe.id,
@@ -274,12 +281,12 @@ _LONG_OCR_TEXT_CHARS = 300
 
 
 async def _run_image_extraction(
-    recipe_id: UUID, image_bytes: bytes, mime_type: str, target_lang: str = "fr",
+    recipe_id: UUID, pages: list[tuple[bytes, str]], target_lang: str = "fr",
 ):
     from ..database import AsyncSessionLocal
     from ..services.ocr_service import extract_text_from_image
     from ..services.extractor import in_account_language, recipe_for_dish
-    from ..services.llm_service import extract_recipe_from_image, extract_recipe_with_llm
+    from ..services.llm_service import extract_recipe_from_images, extract_recipe_with_llm
 
     async with AsyncSessionLocal() as db:
         recipe = await db.get(Recipe, recipe_id)
@@ -293,13 +300,16 @@ async def _run_image_extraction(
             recipe.progress_message = message
             await db.commit()
 
+        # Chaque page de plus peut être relue à part (repli OCR).
+        timeout = EXTRACTION_TIMEOUT_SECONDS + 90 * (len(pages) - 1)
+
         async def run_ocr_and_llm() -> dict:
             # 1. La photo lue directement par le modèle de vision : un seul
             #    appel, la mise en page (colonnes, quantités en marge) aidant.
             await report("Lecture de la recette sur la photo…")
             data = None
             try:
-                data = await extract_recipe_from_image(image_bytes, mime_type, target_lang)
+                data = await extract_recipe_from_images(pages, target_lang)
             except Exception:
                 # Modèle sans vision, délai dépassé, réponse illisible : on
                 # retombe sur le chemin texte, Tesseract compris.
@@ -310,9 +320,16 @@ async def _run_image_extraction(
             # 2. Pas de recette écrite (plat, menu…) ou lecture directe en
             #    échec : le texte de l'image (ou le nom du plat montré).
             await report("Lecture du texte de l'image (OCR)…")
-            text = await extract_text_from_image(image_bytes, mime_type)
-            if not text.strip():
-                raise ValueError("Aucun texte lisible sur cette image.")
+            texts, failure = [], None
+            for image_bytes, mime_type in pages:
+                try:
+                    texts.append(await extract_text_from_image(image_bytes, mime_type))
+                except Exception as e:
+                    # Une page illisible n'empêche pas de lire les autres.
+                    failure = e
+            text = "\n\n".join(t.strip() for t in texts if t.strip())
+            if not text:
+                raise failure or ValueError("Aucun texte lisible sur cette image.")
             # Texte long : sans doute une recette que la lecture directe a
             # manquée, l'analyse texte a sa chance avant le « plat reconnu ».
             if data is None or len(text.strip()) > _LONG_OCR_TEXT_CHARS:
@@ -329,7 +346,7 @@ async def _run_image_extraction(
             return data
 
         try:
-            data = await asyncio.wait_for(run_ocr_and_llm(), timeout=EXTRACTION_TIMEOUT_SECONDS)
+            data = await asyncio.wait_for(run_ocr_and_llm(), timeout=timeout)
             if "error" in data:
                 raise ValueError(data["error"])
             from ..models.recipe import SourceType
@@ -344,7 +361,7 @@ async def _run_image_extraction(
             await db.rollback()
             recipe.status = ExtractionStatus.failed
             recipe.error_msg = (
-                f"Extraction trop longue (plus de {EXTRACTION_TIMEOUT_SECONDS // 60} "
+                f"Extraction trop longue (plus de {timeout // 60} "
                 "minutes) : abandonnée."
             )
             recipe.progress_message = None

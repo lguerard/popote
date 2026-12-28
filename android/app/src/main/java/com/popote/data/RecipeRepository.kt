@@ -243,12 +243,11 @@ class RecipeRepository(private val context: Context) {
     suspend fun extractBatch(text: String): BatchExtractionResponse = api().extractBatch(BatchExtractionRequest(text))
     suspend fun getTasks(ids: List<String>): List<Recipe> = api().getTasks(ids.joinToString(","))
 
-    /** Recette photographiée (livre, fiche manuscrite…) : lue par OCR côté serveur. */
-    suspend fun extractImage(bytes: ByteArray, mimeType: String): ExtractionResponse {
-        val body = bytes.toRequestBody(mimeType.toMediaTypeOrNull())
-        val part = okhttp3.MultipartBody.Part.createFormData("file", "photo.jpg", body)
-        return api().extractImage(part)
-    }
+    /** Recette photographiée (livre, fiche manuscrite…), page par page : lue côté serveur. */
+    suspend fun extractImages(pages: List<Pair<ByteArray, String>>): ExtractionResponse =
+        api().extractImages(pages.mapIndexed { i, (octets, type) ->
+            okhttp3.MultipartBody.Part.createFormData("file", "page${i + 1}.jpg", octets.toRequestBody(type.toMediaTypeOrNull()))
+        })
 
     /**
      * Suit une extraction jusqu'à la fin. Une coupure réseau (passage Wi-Fi →
