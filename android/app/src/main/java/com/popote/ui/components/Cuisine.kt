@@ -25,9 +25,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
@@ -39,14 +37,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.popote.R
+import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /*
  * La cuisine du site (frontend/src/components/Cuisine.jsx), dessinée par
- * l'appli : mur, étagère et casserole en cuivre, dans le même repère de
- * 1600 × 600. Les ingrédients tombent dans la casserole quand l'étape les demande.
+ * l'appli : mur, étagère et récipient adapté à la recette (casserole sur le
+ * gaz, plat à gratin au four ou saladier en bois d'olivier), dans le même
+ * repère de 1600 × 600. Les ingrédients tombent dans le récipient quand
+ * l'étape les demande.
  */
 
 private const val L = 1600f
@@ -109,6 +111,35 @@ internal enum class Dessin(@DrawableRes val image: Int, val hauteur: Int) {
     PATES(R.drawable.img_pates, 66), CHOCOLAT(R.drawable.img_chocolat, 44), FRUIT(R.drawable.img_fruit, 46),
 }
 
+private data class Recipient(
+    @DrawableRes val image: Int,
+    val x: Int, val y: Int, val w: Int, val h: Int,
+    val sauceY: Float, val sauceRx: Float, val sauceRy: Float,
+    val devant: String,
+    val chute: Float,
+)
+
+private val RECIPIENTS = mapOf(
+    Ambiance.FEU to Recipient(
+        R.drawable.img_casserole, 669, 356, 262, 160,
+        402f, 90f, 28f,
+        "M640 396h61a99 37 0 0 0 198 0h61v140H640z",
+        130f,
+    ),
+    Ambiance.FOUR to Recipient(
+        R.drawable.img_plat_four, 655, 411, 290, 139,
+        468f, 102f, 31f,
+        "M640 458h46a114 46 0 0 0 228 0h46v110H640z",
+        154f,
+    ),
+    Ambiance.FROID to Recipient(
+        R.drawable.img_saladier, 676, 373, 248, 177,
+        444f, 96f, 29f,
+        "M640 428h50a110 48 0 0 0 220 0h50v140H640z",
+        146f,
+    ),
+)
+
 private val parNom = Dessin.entries.associateBy { it.name.lowercase() }
 private fun dessinDe(nom: String) = parNom[dessin(nom)] ?: Dessin.BOCAL
 
@@ -122,7 +153,7 @@ private val DECOR = listOf(
     Dessin.SAC to 1176, Dessin.POIVRON to 1246, Dessin.CHAMPIGNON to 1312, Dessin.OEUF to 1366,
 )
 
-/** Un ingrédient du décor ; `dedans` : déjà dans la casserole. */
+/** Un ingrédient du décor ; `dedans` : déjà dans le récipient. */
 data class SurEtagere(val nom: String, val dedans: Boolean)
 
 /** Va [cote] au-delà des marges de la liste, des deux côtés. */
@@ -153,13 +184,6 @@ private fun DrawScope.pose(image: ImageBitmap, hauteur: Int, x: Int, y: Int, alp
     image(image, x - l / 2, y - h, l, h, alpha)
 }
 
-private const val FLAMMES =
-    "M716 548c-8-20 8-26 8-40 14 14 16 28 8 40z" +
-        "M752 548c-10-24 8-30 8-48 16 18 20 34 10 48z" +
-        "M790 548c-10-26 10-34 10-52 16 20 20 38 10 52z" +
-        "M830 548c-10-24 8-30 8-48 16 18 20 34 10 48z" +
-        "M868 548c-8-20 8-26 8-40 14 14 16 28 8 40z"
-
 @Composable
 fun Cuisine(
     ingredients: List<SurEtagere>,
@@ -173,10 +197,11 @@ fun Cuisine(
     ambiance: Ambiance = Ambiance.FEU,
 ) {
     val gaz = ambiance == Ambiance.FEU
-    // Sans brûleur, la casserole est posée sur le plan de travail.
-    val bas = if (gaz) 0f else 30f
+    val spec = RECIPIENTS.getValue(ambiance)
     val mur = ImageBitmap.imageResource(R.drawable.img_cuisine)
-    val casserole = ImageBitmap.imageResource(R.drawable.img_casserole)
+    val bruleur = ImageBitmap.imageResource(R.drawable.img_bruleur)
+    val flammes = ImageBitmap.imageResource(R.drawable.img_flammes)
+    val recipient = ImageBitmap.imageResource(spec.image)
     val decor = DECOR.map { (d, x) -> Triple(ImageBitmap.imageResource(d.image), d.hauteur, x) }
     val cible = lumiereA(avancement, ambiance)
     val ombre by animateColorAsState(cible.ombre, tween(1400), label = "ombre")
@@ -191,10 +216,9 @@ fun Cuisine(
     val (centre, milieu, tour) = couleursSauce(dedans)
         .map { animateColorAsState(it, tween(1200, 500), label = "teinte de la sauce").value }
     val sauce by animateFloatAsState(if (remplie) 0.95f else 0f, tween(800, 500), label = "sauce")
-    val bord = remember { PathParser().parsePathString("M640 396h61a99 37 0 0 0 198 0h61v140H640z").toPath() }
-    val pied = remember { PathParser().parsePathString("M694 515h212M708 516v30M892 516v30").toPath() }
-    val flammes = remember { PathParser().parsePathString(FLAMMES).toPath() }
-    // La vapeur ne s'arrête jamais : elle n'est lue qu'au moment de dessiner.
+    val bord = remember(spec.devant) { PathParser().parsePathString(spec.devant).toPath() }
+    val vapeurY = spec.y + 34
+    // La vapeur et le frémissement des flammes ne s'arrêtent jamais : lus seulement au dessin.
     val temps = rememberInfiniteTransition(label = "vapeur")
         .animateFloat(0f, 1f, infiniteRepeatable(tween(6000, easing = LinearEasing)), label = "vapeur")
 
@@ -231,17 +255,28 @@ fun Cuisine(
                         330f, Offset(800f, 545f), alpha = four,
                     )
                 }
-                if (gaz && force > 0f) withTransform({ scale(1f, force, Offset(800f, 548f)) }) {
-                    drawPath(flammes, Brush.verticalGradient(
-                        0f to Color(0xFFFFB84D), .6f to Color(0xFFFF7A2A), 1f to Color(0xFF4AA8FF), startY = 496f, endY = 548f))
+                if (gaz && force > 0f) withTransform({ scale(1f, 56f / 185f, Offset(800f, 516f)) }) {
+                    drawCircle(
+                        Brush.radialGradient(0f to Color(0xB8FF9434), .55f to Color(0x47FF6E20), 1f to Color(0x00FF6E20),
+                            center = Offset(800f, 516f), radius = 185f),
+                        185f, Offset(800f, 516f), alpha = force,
+                    )
                 }
-                if (gaz) drawPath(pied, Color(0xFF14110F), style = Stroke(7f, cap = StrokeCap.Round))
-                image(casserole, 669, 356 + bas.toInt(), 262, 160)
-                if (sauce > 0f) withTransform({ translate(0f, bas); scale(1f, 28f / 90f, Offset(800f, 402f)) }) {
+                if (gaz) image(bruleur, 654, 381, 292, 179)
+                if (gaz && force > 0f) {
+                    val pulse = sin(temps.value * 2 * PI * 3).toFloat()
+                    val sx = 1f + 0.015f * pulse
+                    val sy = (force * (1f + 0.045f * pulse)).coerceAtLeast(0.01f)
+                    withTransform({ scale(sx, sy, Offset(800f, 536f)) }) {
+                        image(flammes, 700, 442, 200, 94)
+                    }
+                }
+                image(recipient, spec.x, spec.y, spec.w, spec.h)
+                if (sauce > 0f) withTransform({ scale(1f, spec.sauceRy / spec.sauceRx, Offset(800f, spec.sauceY)) }) {
                     drawCircle(
                         Brush.radialGradient(0f to centre, .7f to milieu, 1f to tour,
-                            center = Offset(800f, 402f), radius = 90f),
-                        90f, Offset(800f, 402f), alpha = sauce,
+                            center = Offset(800f, spec.sauceY), radius = spec.sauceRx),
+                        spec.sauceRx, Offset(800f, spec.sauceY), alpha = sauce,
                     )
                 }
             }
@@ -249,15 +284,15 @@ fun Cuisine(
         // Au-delà de six, les suivants arrivent quand l'étagère est vide.
         ingredients.forEachIndexed { i, ing ->
             val attend = ingredients.take(i / PLACES * PLACES).any { !it.dedans }
-            Ingredient(ing, i % PLACES, attend)
+            Ingredient(ing, i % PLACES, attend, spec.chute)
         }
         Canvas(Modifier.fillMaxSize()) {
             scene {
-                withTransform({ translate(0f, bas) }) { clipPath(bord) { image(casserole, 669, 356, 262, 160) } }
-                if (buee > 0f) BOUFFEES.forEachIndexed { i, (x, y, r) ->
+                clipPath(bord) { image(recipient, spec.x, spec.y, spec.w, spec.h) }
+                if (buee > 0f) BOUFFEES.forEachIndexed { i, (x, dy, r) ->
                     val f = (temps.value + i / 6f) % 1f
                     val a = buee * if (f < .25f) f * 4 else (1f - f) / .75f
-                    val centre = Offset(x.toFloat(), y - 170f * f)
+                    val centre = Offset(x.toFloat(), (vapeurY + dy) - 170f * f)
                     drawCircle(
                         Brush.radialGradient(listOf(Color(0xFFFFF6E4).copy(alpha = .75f * a), Color(0x00FFF6E4)), centre, r.toFloat()),
                         r.toFloat(), centre,
@@ -269,12 +304,12 @@ fun Cuisine(
 }
 
 private val BOUFFEES = listOf(
-    Triple(752, 390, 46), Triple(808, 384, 60), Triple(856, 392, 48),
-    Triple(776, 386, 56), Triple(834, 388, 54), Triple(796, 392, 50),
+    Triple(752, 0, 46), Triple(808, -6, 60), Triple(856, 2, 48),
+    Triple(776, -4, 56), Triple(834, -2, 54), Triple(796, 2, 50),
 )
 
 @Composable
-private fun Ingredient(ing: SurEtagere, place: Int, attend: Boolean) {
+private fun Ingredient(ing: SurEtagere, place: Int, attend: Boolean, chuteMax: Float) {
     val d = dessinDe(ing.nom)
     val image = ImageBitmap.imageResource(d.image)
     val chute = remember { Animatable(if (ing.dedans) 1f else 0f) }
@@ -288,7 +323,7 @@ private fun Ingredient(ing: SurEtagere, place: Int, attend: Boolean) {
         val x = 635 + place * 66
         scene {
             withTransform({
-                translate((165f - place * 66f) * f, 130f * f)
+                translate((165f - place * 66f) * f, chuteMax * f)
                 rotate((if (place % 2 == 1) 50f else -50f) * f, Offset(x.toFloat(), PLANCHE.toFloat()))
             }) { pose(image, d.hauteur, x, PLANCHE, alpha = 1f - ((f - .8f) / .2f).coerceIn(0f, 1f)) }
         }
