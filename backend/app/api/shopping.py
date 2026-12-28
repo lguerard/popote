@@ -17,7 +17,7 @@ from ..models.user import User
 from ..schemas.recipe import ShoppingItem, ShoppingListRequest
 from ..services import achievement_service, grocery
 from ..services.pantry import add_to_pantry, list_pantry
-from ..services.shopping_list import add_merged, last_position, list_items
+from ..services.shopping_list import add_merged, full_order, last_position, list_items
 
 router = APIRouter(tags=["shopping"])
 
@@ -80,6 +80,11 @@ class GenerateIn(BaseModel):
     assume_staples: bool = True
 
 
+class AislesIn(BaseModel):
+    # Vide : retour à l'ordre par défaut.
+    aisles: list[str] = Field(..., max_length=50)
+
+
 class ItemIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=300)
     quantity: str | None = Field(None, max_length=50)
@@ -101,7 +106,7 @@ async def _list_out(db: AsyncSession, user: User) -> ShoppingListOut:
             ShoppingItemOut.model_validate(r).model_copy(update={"in_pantry": grocery.owns(r.name, pantry)})
             for r in await list_items(db, user.id)
         ],
-        aisles=list(grocery.AISLES),
+        aisles=full_order(user.aisle_order),
         share_token=user.shopping_share_token,
     )
 
@@ -231,6 +236,15 @@ async def checked_to_pantry(db: AsyncSession = Depends(get_db), user: User = Dep
     for row in checked:
         await db.delete(row)
     await db.commit()
+    return await _list_out(db, user)
+
+
+@router.put("/shopping/aisles", response_model=ShoppingListOut)
+async def order_aisles(data: AislesIn, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    """Range les rayons dans l'ordre du magasin (aussi pour le lien du foyer)."""
+    user.aisle_order = full_order(data.aisles) if data.aisles else None
+    await db.commit()
+    await db.refresh(user)
     return await _list_out(db, user)
 
 

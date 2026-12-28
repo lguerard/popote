@@ -439,6 +439,13 @@ const fr = {
     missing: 'Il manque {n}',
   },
   courses: {
+    aisles: 'Rayons',
+    aislesHint: "Range les rayons dans l'ordre de ton magasin : la liste suivra, aussi pour le lien du foyer.",
+    aislesError: "L'ordre n'a pas pu être enregistré, réessaie.",
+    moveUp: 'Monter {name}',
+    moveDown: 'Descendre {name}',
+    defaultOrder: 'Ordre par défaut',
+    done: 'Terminé',
     toFridge: 'les ranger au frigo',
     inFridge: 'déjà au frigo',
     aisle: {
@@ -1146,6 +1153,13 @@ const en = {
     missing: '{n} missing',
   },
   courses: {
+    aisles: 'Aisles',
+    aislesHint: "Put the aisles in your store's order: the list follows, including the household link.",
+    aislesError: 'The order could not be saved, try again.',
+    moveUp: 'Move {name} up',
+    moveDown: 'Move {name} down',
+    defaultOrder: 'Default order',
+    done: 'Done',
     toFridge: 'put them in the fridge',
     inFridge: 'in the fridge',
     aisle: {

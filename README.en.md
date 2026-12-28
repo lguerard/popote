@@ -42,6 +42,8 @@ The app and the recipes it produces are in French.
   website and the app; possible recipes are ranked, those using an ingredient
   marked “use soon” first; one button adds what's missing to the shopping list,
   and ticked items go to the fridge
+- Shopping list: put the aisles in your store's order, including for the
+  household link
 - The backdrop follows the recipe: flames and steam, the glow of the oven, or
   cool light for a salad; the pot takes the colour of the ingredients
 - Android app: in cooking mode, steps read aloud, free timers and the volume

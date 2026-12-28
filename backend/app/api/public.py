@@ -19,8 +19,9 @@ from ..models.recipe import ExtractionStatus, Recipe
 from ..models.shopping import ShoppingItem as ShoppingItemRow
 from ..models.user import User, UserStatus
 from ..schemas.recipe import PublicRecipeOut
-from ..services import grocery, recipe_export
+from ..services import recipe_export
 from .collections import collection_recipes
+from ..services.shopping_list import full_order
 from .shopping import ShoppingItemOut, list_items
 
 router = APIRouter(prefix="/public", tags=["public"])
@@ -143,7 +144,7 @@ async def public_shopping(token: str, db: AsyncSession = Depends(get_db)):
     return PublicShoppingOut(
         owner_name=owner.display_name,
         items=[ShoppingItemOut.model_validate(r) for r in await list_items(db, owner.id)],
-        aisles=list(grocery.AISLES),
+        aisles=full_order(owner.aisle_order),
     )
 
 

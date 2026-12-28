@@ -32,6 +32,14 @@ jobs:
       # ~/.gradle avant lui, et setup-gradle ne restaure alors plus rien.
       - uses: gradle/actions/setup-gradle@v4
 
+      # L'image d'Android des tests : Robolectric la télécharge lui-même, hors du
+      # cache de Gradle, et un téléchargement raté fait échouer tous ces tests.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('android/gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
+
       - run: chmod +x android/gradlew
 
       - name: Unit tests and debug APK

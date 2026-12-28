@@ -48,6 +48,8 @@ brut, ou photo — accompagnée d'une application Android native.
   le site et l'appli ; les recettes possibles sont classées, celles qui utilisent
   un ingrédient « à consommer vite » d'abord ; un bouton ajoute aux courses ce
   qui manque, et les articles cochés se rangent au frigo
+- Liste de courses : les rayons se rangent dans l'ordre de ton magasin, aussi
+  pour le lien du foyer
 - Appli Android : la cuisine du site en décor (accueil et mode cuisine), les
   ingrédients tombent dans la casserole au fil des étapes
 - Appli Android : thème clair, sombre ou celui du téléphone ; couleurs Material You
