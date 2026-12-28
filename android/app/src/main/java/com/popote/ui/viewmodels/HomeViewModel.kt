@@ -6,21 +6,25 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.popote.data.HomeBlock
 import com.popote.data.Recipe
+import com.popote.data.Repas
+import com.popote.data.repasDuJour
 import com.popote.data.RecipeRepository
 import com.popote.data.homeBlocks
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 /** Le haut de l'accueil : le repas prévu, les courses, la semaine. */
 data class Dashboard(
-    /** Recette prévue au planning pour le prochain repas du jour (midi, puis soir). */
-    val tonight: Recipe? = null,
-    /** « déjeuner » ou « dîner ». */
-    val tonightMeal: String? = null,
+    /** Les repas d'aujourd'hui, dans l'ordre de la journée (vide tant que rien n'est lu). */
+    val repas: List<Repas> = emptyList(),
+    /** Rang de celui à montrer d'abord : le prochain. */
+    val prochain: Int = 0,
     /** Articles de la liste de courses pas encore cochés (null : liste pas lue). */
     val shoppingLeft: Int? = null,
     /** Pour les 7 jours à venir : un dîner est-il prévu ? */
@@ -42,6 +46,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val _dashboard = MutableStateFlow(Dashboard())
     val dashboard: StateFlow<Dashboard> = _dashboard.asStateFlow()
 
+    /** Repas du jour choisi avec les boutons ; null : le prochain. */
+    val repasChoisi = MutableStateFlow<String?>(null)
+
     private var dashboardJob: Job? = null
 
     /**
@@ -62,17 +69,17 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { repo.getMealPlans(today.toString(), today.plusDays(6).toString()) }.getOrNull()
             } else null
             val todays = plans.orEmpty().filter { it.date == today.toString() }
-            // Avant 14 h, le déjeuner d'abord ; ensuite le dîner.
-            val order = if (LocalTime.now().hour < 14) listOf("déjeuner", "dîner") else listOf("dîner")
-            val plan = if (tonight) order.firstNotNullOfOrNull { meal -> todays.firstOrNull { it.meal_type == meal } } else null
-            val recipe = plan?.let { runCatching { repo.getRecipe(it.recipe_id) }.getOrNull() }
+            // Un plat dont la recette ne se charge pas (effacée, hors ligne) n'est pas montré.
+            val recettes = if (tonight) todays.map { it.recipe_id }.distinct()
+                .map { id -> async { id to runCatching { repo.getRecipe(id) }.getOrNull() } }.awaitAll().toMap() else emptyMap()
+            val (repas, prochain) = repasDuJour(todays.filter { recettes[it.recipe_id] != null }, LocalTime.now().hour)
             val shopping = if (shoppingShown) runCatching { repo.getShoppingItems() }.getOrNull() else null
             // runCatching avale aussi l'annulation : sans ça, un chargement
             // annulé arriverait quand même jusqu'ici, avec des trous.
             ensureActive()
             _dashboard.value = Dashboard(
-                tonight = recipe,
-                tonightMeal = plan?.meal_type,
+                repas = repas.map { it.copy(recette = recettes[it.plan?.recipe_id]) },
+                prochain = prochain,
                 shoppingLeft = shopping?.items?.count { !it.checked },
                 weekDinners = if (plans == null) emptyList() else (0L..6L).map { d ->
                     val day = today.plusDays(d).toString()

@@ -2,6 +2,7 @@ package com.popote.data
 
 import com.popote.ui.screens.CATEGORIES
 import com.popote.ui.screens.HISTORY_FILTERS
+import com.popote.ui.screens.REPAS_COURTS
 import com.popote.ui.screens.SORTS
 import com.popote.ui.screens.TIME_FILTERS
 import java.io.File
@@ -29,7 +30,7 @@ class TraductionTest {
     @Test
     fun `les listes traduites à l'affichage sont dans le dictionnaire`() {
         val libelles = CATEGORIES.map { it.label } + CATEGORIES.mapNotNull { it.value } +
-            HISTORY_FILTERS.map { it.second } + SORTS.map { it.second } + TIME_FILTERS.map { it.label }
+            HISTORY_FILTERS.map { it.second } + SORTS.map { it.second } + TIME_FILTERS.map { it.label } + REPAS_COURTS.values
         assertEquals(emptyList<String>(), libelles.filter { it !in ANGLAIS })
     }
 

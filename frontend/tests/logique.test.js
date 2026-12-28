@@ -4,6 +4,8 @@ import { contenuAffiche } from '../src/contenuRecette'
 import { cles, translate } from '../src/i18n'
 import { dessin, ingredientsEtape, ingredientsParEtape, premiereEtape } from '../src/ingredients'
 import { fromRows, toRows } from '../src/lignesRecette'
+import { repasDuJour } from '../src/repasDuJour'
+import casRepas from '../../android/app/src/test/resources/repas-du-jour.json'
 import cas from '../../android/app/src/test/resources/ingredients-etapes.json'
 
 beforeEach(() => localStorage.clear())
@@ -53,6 +55,14 @@ it('contenuAffiche montre la traduction sans toucher à l’original', () => {
   expect(contenuAffiche(recette)).toMatchObject({ title: 'Tart', tags: ['easy'] })
   expect(recette.title).toBe('Tarte')
   expect(contenuAffiche({ title: 'Tarte' }).title).toBe('Tarte')
+})
+
+describe('repas du jour (mêmes exemples que RepasDuJourTest.kt)', () => {
+  it.each(casRepas)('$nom', ({ heure, prevus, onglets, choisi }) => {
+    const r = repasDuJour(prevus.map(meal_type => ({ meal_type })), heure)
+    expect(r.repas.map(({ type, plan }) => (plan ? type : `${type}:non`))).toEqual(onglets)
+    expect(r.choisi).toBe(choisi)
+  })
 })
 
 describe('ingrédients et étapes', () => {
