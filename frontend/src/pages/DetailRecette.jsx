@@ -144,6 +144,10 @@ export default function DetailRecette() {
           <Link to={avecEchelle(`/recettes/${id}/cuisine`, scale)} className="inline-flex items-center min-h-11 px-3 py-2 text-sm bg-orange-600 text-cta-ink hover:bg-orange-700 rounded-lg transition-colors">
             {t('detail.cook')}
           </Link>
+          <Link to={`/repas?a=${id}${scale === 1 ? '' : `&x=${scale}`}`} title={t('repas.withAnotherTitle')}
+            className="inline-flex items-center min-h-11 px-3 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
+            🍽️ {t('repas.withAnother')}
+          </Link>
           <BoutonAssistant recipe={vue} />
           <Link to={`/recettes/${id}/modifier`} className="inline-flex items-center min-h-11 px-3 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">{t('common.edit')}</Link>
           <button onClick={() => setPanneau(p => p === 'carnets' ? null : 'carnets')} title={t('detail.addToCollection')}

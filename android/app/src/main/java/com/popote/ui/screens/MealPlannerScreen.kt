@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -189,6 +190,7 @@ class MealPlannerViewModel(app: Application) : AndroidViewModel(app) {
 fun MealPlannerScreen(
     onBack: () -> Unit,
     onRecipeClick: (String) -> Unit = {},
+    onCookTogether: (String, String) -> Unit = { _, _ -> },
     onShoppingReady: () -> Unit = {},
     vm: MealPlannerViewModel = viewModel(),
 ) {
@@ -305,8 +307,16 @@ fun MealPlannerScreen(
                                         }
                                     }
                                 }
-                                IconButton(onClick = { picker = Pair(day, mealType); pickerSearch = "" }, modifier = Modifier.size(24.dp)) {
-                                    Icon(Icons.Default.Add, tr("Ajouter un repas"), modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    IconButton(onClick = { picker = Pair(day, mealType); pickerSearch = "" }, modifier = Modifier.size(24.dp)) {
+                                        Icon(Icons.Default.Add, tr("Ajouter un repas"), modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    val (a, b) = cell.map { it.recipe_id }.let { it.getOrNull(0) to it.getOrNull(1) }
+                                    if (cell.size == 2 && a != null && b != null && a != b) {
+                                        IconButton(onClick = { onCookTogether(a, b) }, modifier = Modifier.size(24.dp)) {
+                                            Icon(Icons.Default.Restaurant, tr("Cuisiner les deux"), modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
                                 }
                             }
                         }

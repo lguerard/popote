@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
     private var sharedText by mutableStateOf<String?>(null)
     // Recette à rouvrir en mode cuisine (minuteur ou widget touché).
     private var aCuisiner by mutableStateOf<String?>(null)
+    private var recettesDuRepas = emptySet<String>()
     // Écran demandé par un widget : un onglet ou la fiche d'une recette.
     private var aOuvrir by mutableStateOf<String?>(null)
 
@@ -165,6 +166,8 @@ class MainActivity : ComponentActivity() {
             val id = aCuisiner ?: return@LaunchedEffect
             // Déjà sur cette recette : l'écran est resté là où on l'avait laissé.
             val ici = navController.currentBackStackEntry
+            // Repas complet : l'écran fait passer cette recette devant.
+            if (ici?.destination?.route?.startsWith("meal") == true && id in recettesDuRepas) return@LaunchedEffect
             if (ici?.destination?.route?.startsWith("recipe/") != true || ici.arguments?.getString("id") != id) {
                 navController.navigate("recipe/$id?cook=true")
             }
@@ -190,6 +193,8 @@ class MainActivity : ComponentActivity() {
         // conversation d'un écran à l'autre.
         val assistant: AssistantViewModel = viewModel()
         var assistantOpen by rememberSaveable { mutableStateOf(false) }
+        fun cuisinerEnsemble(a: String, b: String? = null, echelle: Double = 1.0) =
+            navController.navigate("meal?a=$a&scale=${echelle.toFloat()}" + if (b != null) "&b=$b" else "")
         fun openAssistant(recipe: RecipeContext? = null) {
             assistant.setContext(recipe)
             assistantOpen = true
@@ -240,6 +245,7 @@ class MainActivity : ComponentActivity() {
                         onBack = { navController.popBackStack() },
                         onRecipeClick = { id -> navController.navigate("recipe/$id") },
                         onShoppingReady = { openTab("shopping") },
+                        onCookTogether = { a, b -> cuisinerEnsemble(a, b) },
                     )
                 }
                 composable("shopping") {
@@ -275,8 +281,28 @@ class MainActivity : ComponentActivity() {
                             // Question choisie sur la fiche (un ingrédient) : posée d'emblée.
                             question?.let { assistant.send(it) }
                         },
+                        onWithAnother = { r, echelle -> cuisinerEnsemble(r.id, echelle = echelle) },
                         startCooking = args.getBoolean("cook"),
                         startServings = args.getInt("servings").takeIf { it > 0 },
+                    )
+                }
+                composable(
+                    "meal?a={a}&b={b}&scale={scale}",
+                    arguments = listOf(
+                        navArgument("a") { type = NavType.StringType; nullable = true },
+                        navArgument("b") { type = NavType.StringType; nullable = true },
+                        navArgument("scale") { type = NavType.FloatType; defaultValue = 1f },
+                    ),
+                ) { backStack ->
+                    val args = backStack.arguments!!
+                    MealScreen(
+                        ids = listOf(args.getString("a"), args.getString("b")),
+                        echelle = args.getFloat("scale").toDouble(),
+                        onBack = { navController.popBackStack() },
+                        onFini = { openTab("home") },
+                        demande = aCuisiner,
+                        onDemande = { aCuisiner = null },
+                        onRecettes = { recettesDuRepas = it },
                     )
                 }
                 composable("add") {

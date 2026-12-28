@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import RemplirSemaine from '../components/RemplirSemaine'
 import { getMealNutrition, getMealPlans, createMealPlan, deleteMealPlan, getRecipes, generateShoppingItems, getShoppingItems } from '../api'
@@ -151,6 +151,11 @@ export default function Planning() {
                             >×</button>
                           </div>
                         ))}
+                        {cell.length === 2 && cell[0].recipe_id !== cell[1].recipe_id && (
+                          <Link to={`/repas?a=${cell[0].recipe_id}&b=${cell[1].recipe_id}`} className="block text-center text-xs text-orange-600 hover:underline py-1">
+                            {t('repas.cookTogether')}
+                          </Link>
+                        )}
                         <button
                           onClick={() => setPicker({ date: fmt(d), meal_type: meal.value })}
                           className="w-full text-center text-gray-300 hover:text-orange-400 hover:bg-orange-50 rounded-lg py-1 text-lg transition-colors"

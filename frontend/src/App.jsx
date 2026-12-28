@@ -11,6 +11,7 @@ import Comptes from './pages/Comptes'
 import Navigation from './components/Navigation'
 import Connexion from './pages/Connexion'
 import Frigo from './pages/Frigo'
+import Repas from './pages/Repas'
 import Annee from './pages/Annee'
 import { Carnets, Carnet } from './pages/Carnets'
 import Partage from './pages/Partage'
@@ -62,6 +63,7 @@ export default function App() {
             <Route path="/ajouter" element={<AjouterRecette />} />
             <Route path="/succes" element={<Succes />} />
             <Route path="/frigo" element={<Frigo />} />
+            <Route path="/repas" element={<Repas />} />
             <Route path="/annee" element={<Annee />} />
             <Route path="/carnets" element={<Carnets />} />
             <Route path="/carnets/:id" element={<Carnet />} />
