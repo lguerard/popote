@@ -10,6 +10,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -35,7 +37,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
@@ -50,6 +60,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.popote.data.Ingredient
 import com.popote.data.Minuteurs
+import com.popote.data.Notifications
+import com.popote.data.ReglagesCuisine
+import com.popote.data.TouchesVolume
+import com.popote.data.Voix
 import com.popote.data.Recipe
 import com.popote.ui.components.Stars
 import com.popote.ui.components.formatSeconds
@@ -113,6 +127,44 @@ fun CookingModeOverlay(
         ) notifier.launch(Manifest.permission.POST_NOTIFICATIONS)
         Minuteurs.lancer(context, recipe.id, recipe.title, label, seconds)
         now = System.currentTimeMillis()
+    }
+
+    val last = page >= pageCount - 1
+    fun suivant() { if (last) finished = true else page++ }
+    fun precedent() { if (page > 0) page-- }
+
+    // Lecture à voix haute de chaque étape, et de la fin des minuteurs.
+    val reglages = remember { ReglagesCuisine(context) }
+    var lecture by remember { mutableStateOf(reglages.lecture) }
+    var touches by remember { mutableStateOf(reglages.touches) }
+    var nouveauMinuteur by rememberSaveable { mutableStateOf(false) }
+    val voix = remember(lecture) { if (lecture) Voix(context) else null }
+    DisposableEffect(voix) { onDispose { voix?.fermer() } }
+    fun lire(tout: Boolean) = voix?.dire(when {
+        step != null -> tr("Étape {0}", stepIdx + 1) + ". " + step.text
+        tout -> ingredients.joinToString(", ") { "${ingredientAmount(it, scale)} ${it.name}".trim() }
+        else -> tr("Mise en place")
+    })
+    LaunchedEffect(voix, page) { lire(tout = false) }
+    LifecycleResumeEffect(lecture) {
+        Notifications.annonceParEcran = lecture
+        onPauseOrDispose { Notifications.annonceParEcran = false }
+    }
+    val finis = timers.filter { it.fini }.map { it.id }
+    LaunchedEffect(finis, voix) {
+        if (voix == null || finis.isEmpty()) return@LaunchedEffect
+        val debut = System.currentTimeMillis()
+        while (System.currentTimeMillis() - debut < Notifications.DUREE_SONNERIE) {
+            Notifications.bip(context)
+            delay(1800)
+            voix.dire(timers.filter { it.fini }.joinToString(" ") { tr("{0} : prêt !", it.nom) })
+            delay(8000)
+        }
+    }
+    DisposableEffect(touches, page, last) {
+        val action: (Boolean) -> Unit = { plus -> if (plus) suivant() else precedent() }
+        if (touches) TouchesVolume.action = action
+        onDispose { if (TouchesVolume.action === action) TouchesVolume.action = null }
     }
 
     // Le décor du site : la cuisine se réchauffe d'étape en étape et les
@@ -192,8 +244,8 @@ fun CookingModeOverlay(
                 )
             }
 
-            // Minuteurs en cours (plusieurs à la fois)
-            if (timers.isNotEmpty()) Row(
+            // Minuteurs en cours (plusieurs à la fois), puis les outils.
+            Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -202,9 +254,9 @@ fun CookingModeOverlay(
                     val left = t.resteA(now)
                     // Celui d'une autre recette dit laquelle.
                     val nom = if (t.recetteId == recipe.id) t.nom else "${t.recette} · ${t.nom}"
-                    // Toucher la pastille met en pause ou relance ; la croix la retire.
+                    // Toucher la pastille met en pause ou relance, ou arrête la sonnerie ; la croix la retire.
                     Surface(
-                        onClick = { Minuteurs.basculer(context, t.id) },
+                        onClick = { if (t.fini) Minuteurs.retirer(context, t.id) else Minuteurs.basculer(context, t.id) },
                         shape = CircleShape,
                         color = if (t.fini) cs.tertiaryContainer else hero.accent,
                         contentColor = if (t.fini) cs.onTertiaryContainer else hero.onAccent,
@@ -220,6 +272,10 @@ fun CookingModeOverlay(
                         }
                     }
                 }
+                Outil(tr("Minuteur"), Icons.Default.Add) { nouveauMinuteur = true }
+                Outil(tr("Lecture"), Icons.AutoMirrored.Filled.VolumeUp, actif = lecture) { lecture = !lecture; reglages.lecture = lecture }
+                if (lecture) Outil(tr("Relire"), Icons.Default.Replay) { lire(tout = true) }
+                Outil(tr("Touches volume"), Icons.Default.UnfoldMore, actif = touches) { touches = !touches; reglages.touches = touches }
             }
 
             if (stepIdx < 0) {
@@ -289,16 +345,15 @@ fun CookingModeOverlay(
             if (place > 0.dp) Spacer(Modifier.height(place))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FilledTonalButton(
-                    onClick = { if (page > 0) page-- }, enabled = page > 0,
+                    onClick = ::precedent, enabled = page > 0,
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = hero.raised, contentColor = hero.content,
                         disabledContainerColor = hero.raised, disabledContentColor = hero.content.copy(alpha = 0.4f),
                     ),
                     modifier = Modifier.width(80.dp).height(72.dp),
                 ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Étape précédente"), Modifier.size(28.dp)) }
-                val last = page >= pageCount - 1
                 Button(
-                    onClick = { if (last) finished = true else page++ },
+                    onClick = ::suivant,
                     colors = ButtonDefaults.buttonColors(containerColor = hero.accent, contentColor = hero.onAccent),
                     modifier = Modifier.weight(1f).height(72.dp),
                 ) {
@@ -317,6 +372,11 @@ fun CookingModeOverlay(
     }
     }
     }
+
+    if (nouveauMinuteur) NouveauMinuteur(
+        numero = timers.size + 1, onDismiss = { nouveauMinuteur = false },
+        onLancer = { nom, secondes -> nouveauMinuteur = false; startTimer(nom, secondes) },
+    )
 
     if (showAllIngredients) {
         ModalBottomSheet(onDismissRequest = { showAllIngredients = false }) {
@@ -350,6 +410,63 @@ fun CookingModeOverlay(
             dismissButton = { TextButton(onClick = { finished = false; onExit() }) { Text(tr("Sortir sans noter")) } },
         )
     }
+}
+
+/** Pastille d'outil, à côté des minuteurs. [actif] : null pour un simple bouton. */
+@Composable
+private fun Outil(nom: String, icone: ImageVector, actif: Boolean? = null, onClick: () -> Unit) {
+    val hero = heroColors()
+    Surface(
+        shape = CircleShape,
+        color = if (actif == true) hero.accent else hero.raised,
+        contentColor = if (actif == true) hero.onAccent else hero.content,
+        modifier = Modifier.clip(CircleShape).then(
+            if (actif == null) Modifier.clickable(role = Role.Button, onClick = onClick)
+            else Modifier.toggleable(actif, role = Role.Switch) { onClick() },
+        ),
+    ) {
+        Row(Modifier.padding(start = 12.dp, end = 16.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(icone, null, Modifier.size(20.dp))
+            Text(nom, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** « 1,5 » (minutes) → 90 secondes ; null si ce n'est pas une durée raisonnable. */
+internal fun secondesDe(minutes: String): Int? =
+    minutes.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it <= 24 * 60 }?.let { (it * 60).roundToInt() }
+
+/** Minuteur libre : une durée courante d'un toucher, ou la sienne. */
+@Composable
+private fun NouveauMinuteur(numero: Int, onDismiss: () -> Unit, onLancer: (nom: String, secondes: Int) -> Unit) {
+    var nom by rememberSaveable { mutableStateOf("") }
+    var minutes by rememberSaveable { mutableStateOf("") }
+    val secondes = secondesDe(minutes)
+    fun lancer(s: Int) = onLancer(nom.trim().ifEmpty { tr("Minuteur {0}", numero) }, s)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("Nouveau minuteur")) },
+        text = { ChampsMinuteur(nom, { nom = it }, minutes, { minutes = it }, onDuree = ::lancer) },
+        confirmButton = { Button(onClick = { secondes?.let(::lancer) }, enabled = secondes != null) { Text(tr("Lancer")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Annuler")) } },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ChampsMinuteur(
+    nom: String, onNom: (String) -> Unit, minutes: String, onMinutes: (String) -> Unit, onDuree: (secondes: Int) -> Unit,
+) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    OutlinedTextField(nom, { onNom(it.take(40)) }, label = { Text(tr("Nom (facultatif)")) },
+        placeholder = { Text(tr("Riz, œufs…")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf(1, 3, 5, 10, 15, 20, 30, 45).forEach { m ->
+            AssistChip(onClick = { onDuree(m * 60) }, label = { Text("$m min") })
+        }
+    }
+    OutlinedTextField(minutes, onMinutes, label = { Text(tr("Autre durée (minutes)")) }, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
 }
 
 /** « 200 g · farine (tamisée) », quantité en évidence, cochable en mise en place. */

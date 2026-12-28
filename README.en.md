@@ -38,6 +38,8 @@ The app and the recipes it produces are in French.
 - Personal notes per recipe
 - Android app: timers ring with the screen off or the app closed, with the
   countdown, pause and stop in the notification
+- Android app: in cooking mode, steps read aloud, free timers and the volume
+  keys to change step
 - Android app: light theme, dark theme or the phone's; Material You colours
   (wallpaper, Android 12+), Popote orange or a colour of your choice
 - **Backup**: every recipe (images, notes, reviews, history, notebooks) in a
