@@ -52,6 +52,13 @@ class RecettesHorsLigne(private val dossier: File) {
         ecrire(fichierListe, gson.toJson(reste))
     }
 
+    /** Repas d'un jour et liste de courses : ce que les widgets montrent sans réseau. */
+    fun garderRepas(plans: List<MealPlan>) = ecrire(File(dossier, "repas.json"), gson.toJson(plans))
+    fun repas(jour: String): List<MealPlan>? =
+        lire(File(dossier, "repas.json"), Array<MealPlan>::class.java)?.filter { it.date == jour }
+    fun garderCourses(liste: ShoppingListResponse) = ecrire(File(dossier, "courses.json"), gson.toJson(liste))
+    fun courses(): ShoppingListResponse? = lire(File(dossier, "courses.json"), ShoppingListResponse::class.java)
+
     private fun fiche(id: String) = File(dossier, FICHE + id.filter { it.isLetterOrDigit() || it == '-' } + ".json")
 
     /** Fichier à part puis renommé : une écriture interrompue ne laisse pas de fichier tronqué. */

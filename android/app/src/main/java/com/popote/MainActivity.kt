@@ -17,6 +17,7 @@ import androidx.activity.enableEdgeToEdge
 import com.popote.data.ThemeSettings
 import com.popote.data.TouchesVolume
 import com.popote.data.themeSettings
+import com.popote.widget.Widgets
 import com.popote.ui.theme.isDark
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -54,11 +55,19 @@ class MainActivity : ComponentActivity() {
     // en attente d'import. État Compose : un partage reçu alors que l'appli
     // est déjà ouverte (onNewIntent) déclenche aussi l'import.
     private var sharedText by mutableStateOf<String?>(null)
-    // Recette à rouvrir en mode cuisine (notification d'un minuteur touchée).
+    // Recette à rouvrir en mode cuisine (minuteur ou widget touché).
     private var aCuisiner by mutableStateOf<String?>(null)
+    // Écran demandé par un widget : un onglet ou la fiche d'une recette.
+    private var aOuvrir by mutableStateOf<String?>(null)
 
     private fun readCooking(intent: Intent?): String? =
         intent?.takeIf { it.action == ACTION_CUISINER }?.getStringExtra(EXTRA_RECETTE)
+
+    private fun readOpen(intent: Intent?): String? {
+        if (intent?.action != ACTION_OUVRIR) return null
+        return intent.getStringExtra(EXTRA_RECETTE)?.let { "recipe/${android.net.Uri.encode(it)}" }
+            ?: intent.getStringExtra(EXTRA_ONGLET)?.takeIf { it == "shopping" || it == "planning" }
+    }
 
     private fun readShare(intent: Intent?): String? {
         if (intent?.action != Intent.ACTION_SEND) return null
@@ -78,11 +87,17 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
+    override fun onStop() {
+        super.onStop()
+        Widgets.rafraichirEnFond(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         readShare(intent)?.let { sharedText = it }
         readCooking(intent)?.let { aCuisiner = it }
+        readOpen(intent)?.let { aOuvrir = it }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -92,6 +107,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             sharedText = readShare(intent)
             aCuisiner = readCooking(intent)
+            aOuvrir = readOpen(intent)
         }
         Minuteurs.charger(applicationContext)
         val repo = RecipeRepository(applicationContext)
@@ -162,6 +178,12 @@ class MainActivity : ComponentActivity() {
                 launchSingleTop = true
                 restoreState = true
             }
+        }
+
+        LaunchedEffect(aOuvrir) {
+            val route = aOuvrir ?: return@LaunchedEffect
+            if (route.startsWith("recipe/")) navController.navigate(route) { launchSingleTop = true } else openTab(route)
+            aOuvrir = null
         }
 
         // Assistant culinaire : un seul, au niveau de l'appli, pour garder la
@@ -301,6 +323,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_CUISINER = "com.popote.CUISINER"
+        const val ACTION_OUVRIR = "com.popote.OUVRIR"
         const val EXTRA_RECETTE = "recette"
+        const val EXTRA_ONGLET = "onglet"
     }
 }

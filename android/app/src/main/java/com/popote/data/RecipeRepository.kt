@@ -26,6 +26,9 @@ class ExtractionFailedException(message: String) : Exception(message)
 /** Refus de l'assistant (question déjà en cours, message trop long…), message du serveur. */
 class AssistantException(message: String) : Exception(message)
 
+/** Aucun compte connecté sur ce téléphone, ou session expirée. */
+class NonConnecteException : Exception()
+
 /** Connexion perdue trop longtemps pendant le suivi d'une extraction, qui continue sur le serveur. */
 class ConnectionLostException(cause: Exception) : Exception(cause)
 
@@ -109,6 +112,24 @@ class RecipeRepository(private val context: Context) {
             gardee
         }
     }
+
+    /** Pour les widgets : comme [ouCopie], sans toucher au bandeau « hors ligne » de l'appli. */
+    private suspend fun <T : Any> pourWidget(demande: suspend () -> T, garder: RecettesHorsLigne.(T) -> Unit, copie: (RecettesHorsLigne) -> T?): T {
+        val copies = copies() ?: throw NonConnecteException()
+        return try {
+            demande().also { withContext(Dispatchers.IO) { copies.garder(it) } }
+        } catch (e: Exception) {
+            if (e is HttpException && e.code() == 401) throw NonConnecteException()
+            if (!serveurInjoignable(e)) throw e
+            withContext(Dispatchers.IO) { copie(copies) } ?: throw e
+        }
+    }
+
+    suspend fun repasPourWidget(jour: String): List<MealPlan> =
+        pourWidget({ getMealPlans(jour, jour) }, { garderRepas(it) }) { it.repas(jour) }
+
+    suspend fun coursesPourWidget(): ShoppingListResponse =
+        pourWidget({ getShoppingItems() }, { garderCourses(it) }) { it.courses() }
 
     /** Copies du téléphone, à montrer tout de suite en attendant la réponse du serveur. */
     suspend fun recettesGardees(): List<Recipe>? {
