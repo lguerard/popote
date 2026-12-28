@@ -67,11 +67,18 @@ private val LUMIERES = listOf(
     Lumiere(Color(0xFF3A2F18), Color(0xFF8A6A34), Color(0xFFFFD089), Color(0xFF2F2412)),
 )
 
-fun lumiereA(avancement: Float): Lumiere {
-    val pos = avancement.coerceIn(0f, 1f) * (LUMIERES.size - 1)
-    val i = pos.toInt().coerceAtMost(LUMIERES.size - 2)
-    val a = LUMIERES[i]
-    val b = LUMIERES[i + 1]
+// Cuisine fraîche : lumière du jour, qui ne se réchauffe pas.
+private val FROIDES = listOf(
+    Lumiere(Color(0xFF0B2A33), Color(0xFF22616E), Color(0xFFD8F0F2), Color(0xFF0C2830)),
+    Lumiere(Color(0xFF12353B), Color(0xFF33767C), Color(0xFFEEF8EC), Color(0xFF113035)),
+)
+
+fun lumiereA(avancement: Float, ambiance: Ambiance = Ambiance.FEU): Lumiere {
+    val lumieres = if (ambiance == Ambiance.FROID) FROIDES else LUMIERES
+    val pos = avancement.coerceIn(0f, 1f) * (lumieres.size - 1)
+    val i = pos.toInt().coerceAtMost(lumieres.size - 2)
+    val a = lumieres[i]
+    val b = lumieres[i + 1]
     val f = pos - i
     return Lumiere(lerp(a.ombre, b.ombre, f), lerp(a.mur, b.mur, f), lerp(a.lampe, b.lampe, f), lerp(a.fond, b.fond, f))
 }
@@ -90,7 +97,7 @@ fun couleursCuisine(fond: Color) = HeroColors(
 )
 
 /** Image et hauteur sur l'étagère : un œuf est plus petit qu'une bouteille. */
-private enum class Dessin(@DrawableRes val image: Int, val hauteur: Int) {
+internal enum class Dessin(@DrawableRes val image: Int, val hauteur: Int) {
     PATATE(R.drawable.img_patate, 46), CONSERVE(R.drawable.img_conserve, 58), OIGNON(R.drawable.img_oignon, 58),
     AIL(R.drawable.img_ail, 52), POIVRON(R.drawable.img_poivron, 58), TOMATE(R.drawable.img_tomate, 50),
     EPICE(R.drawable.img_epice, 58), FEUILLE(R.drawable.img_feuille, 58), CAROTTE(R.drawable.img_carotte, 58),
@@ -98,6 +105,8 @@ private enum class Dessin(@DrawableRes val image: Int, val hauteur: Int) {
     VIANDE(R.drawable.img_viande, 46), OEUF(R.drawable.img_oeuf, 42), BEURRE(R.drawable.img_beurre, 38),
     FROMAGE(R.drawable.img_fromage, 46), LAIT(R.drawable.img_lait, 74), HUILE(R.drawable.img_huile, 74),
     SAC(R.drawable.img_sac, 66), BOCAL(R.drawable.img_bocal, 62),
+    COURGETTE(R.drawable.img_courgette, 62), AVOCAT(R.drawable.img_avocat, 46), PAIN(R.drawable.img_pain, 48),
+    PATES(R.drawable.img_pates, 66), CHOCOLAT(R.drawable.img_chocolat, 44), FRUIT(R.drawable.img_fruit, 46),
 }
 
 private val parNom = Dessin.entries.associateBy { it.name.lowercase() }
@@ -160,17 +169,28 @@ fun Cuisine(
     /** Ce que le bas du décor rejoint en se fondant. */
     fondu: Color,
     modifier: Modifier = Modifier,
+    /** Flammes et vapeur, lueur du four, ou ni l'un ni l'autre. */
+    ambiance: Ambiance = Ambiance.FEU,
 ) {
+    val gaz = ambiance == Ambiance.FEU
+    // Sans brûleur, la casserole est posée sur le plan de travail.
+    val bas = if (gaz) 0f else 30f
     val mur = ImageBitmap.imageResource(R.drawable.img_cuisine)
     val casserole = ImageBitmap.imageResource(R.drawable.img_casserole)
     val decor = DECOR.map { (d, x) -> Triple(ImageBitmap.imageResource(d.image), d.hauteur, x) }
-    val cible = lumiereA(avancement)
+    val cible = lumiereA(avancement, ambiance)
     val ombre by animateColorAsState(cible.ombre, tween(1400), label = "ombre")
     val teinte by animateColorAsState(cible.mur, tween(1400), label = "teinte")
     val lampe by animateColorAsState(cible.lampe, tween(1400), label = "lampe")
     val force by animateFloatAsState(feu, tween(1000), label = "feu")
-    val buee by animateFloatAsState(vapeur, tween(1400), label = "vapeur")
-    val sauce by animateFloatAsState(if (ingredients.any { it.dedans }) 0.95f else 0f, tween(800, 500), label = "sauce")
+    val buee by animateFloatAsState(when (ambiance) { Ambiance.FEU -> vapeur; Ambiance.FOUR -> vapeur / 2; Ambiance.FROID -> 0f }, tween(1400), label = "vapeur")
+    val four by animateFloatAsState(if (ambiance == Ambiance.FOUR) feu else 0f, tween(1400), label = "four")
+    val dedans = ingredients.filter { it.dedans }.map { it.nom }
+    // Une salade ne baigne pas dans la sauce ; une crème ou une mousse, si.
+    val remplie = dedans.isNotEmpty() && (ambiance != Ambiance.FROID || teinte(dedans) in setOf("creme", "chocolat"))
+    val (centre, milieu, tour) = couleursSauce(dedans)
+        .map { animateColorAsState(it, tween(1200, 500), label = "teinte de la sauce").value }
+    val sauce by animateFloatAsState(if (remplie) 0.95f else 0f, tween(800, 500), label = "sauce")
     val bord = remember { PathParser().parsePathString("M640 396h61a99 37 0 0 0 198 0h61v140H640z").toPath() }
     val pied = remember { PathParser().parsePathString("M694 515h212M708 516v30M892 516v30").toPath() }
     val flammes = remember { PathParser().parsePathString(FLAMMES).toPath() }
@@ -204,15 +224,22 @@ fun Cuisine(
         }
         Canvas(Modifier.fillMaxSize()) {
             scene {
-                if (force > 0f) withTransform({ scale(1f, force, Offset(800f, 548f)) }) {
+                if (four > 0f) withTransform({ scale(1f, 120f / 330f, Offset(800f, 545f)) }) {
+                    drawCircle(
+                        Brush.radialGradient(0f to Color(0xD9FF9A3D), .5f to Color(0x59FF7A2A), 1f to Color(0x00FF7A2A),
+                            center = Offset(800f, 545f), radius = 330f),
+                        330f, Offset(800f, 545f), alpha = four,
+                    )
+                }
+                if (gaz && force > 0f) withTransform({ scale(1f, force, Offset(800f, 548f)) }) {
                     drawPath(flammes, Brush.verticalGradient(
                         0f to Color(0xFFFFB84D), .6f to Color(0xFFFF7A2A), 1f to Color(0xFF4AA8FF), startY = 496f, endY = 548f))
                 }
-                drawPath(pied, Color(0xFF14110F), style = Stroke(7f, cap = StrokeCap.Round))
-                image(casserole, 669, 356, 262, 160)
-                if (sauce > 0f) withTransform({ scale(1f, 28f / 90f, Offset(800f, 402f)) }) {
+                if (gaz) drawPath(pied, Color(0xFF14110F), style = Stroke(7f, cap = StrokeCap.Round))
+                image(casserole, 669, 356 + bas.toInt(), 262, 160)
+                if (sauce > 0f) withTransform({ translate(0f, bas); scale(1f, 28f / 90f, Offset(800f, 402f)) }) {
                     drawCircle(
-                        Brush.radialGradient(0f to Color(0xFFE08A3C), .7f to Color(0xFFB85C22), 1f to Color(0xFF6E3212),
+                        Brush.radialGradient(0f to centre, .7f to milieu, 1f to tour,
                             center = Offset(800f, 402f), radius = 90f),
                         90f, Offset(800f, 402f), alpha = sauce,
                     )
@@ -226,7 +253,7 @@ fun Cuisine(
         }
         Canvas(Modifier.fillMaxSize()) {
             scene {
-                clipPath(bord) { image(casserole, 669, 356, 262, 160) }
+                withTransform({ translate(0f, bas) }) { clipPath(bord) { image(casserole, 669, 356, 262, 160) } }
                 if (buee > 0f) BOUFFEES.forEachIndexed { i, (x, y, r) ->
                     val f = (temps.value + i / 6f) % 1f
                     val a = buee * if (f < .25f) f * 4 else (1f - f) / .75f

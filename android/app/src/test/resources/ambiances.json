@@ -1,0 +1,132 @@
+{
+ "ambiances": [
+  [
+   "froid",
+   null,
+   [
+    "Couper les tomates.",
+    "Mélanger avec l'huile et servir frais."
+   ]
+  ],
+  [
+   "froid",
+   0,
+   [
+    "Tartelettes sans cuisson : écraser les biscuits.",
+    "Réserver 2 h au réfrigérateur."
+   ]
+  ],
+  [
+   "froid",
+   null,
+   [
+    "Add four eggs' worth of tofu and toss with the dressing."
+   ]
+  ],
+  [
+   "four",
+   30,
+   [
+    "Faire revenir les oignons.",
+    "Enfourner 30 min."
+   ]
+  ],
+  [
+   "four",
+   null,
+   [
+    "Préchauffer le four à 180 °C."
+   ]
+  ],
+  [
+   "four",
+   null,
+   [
+    "Bake for 20 minutes."
+   ]
+  ],
+  [
+   "feu",
+   null,
+   [
+    "Laisser mijoter 15 min à feu doux."
+   ]
+  ],
+  [
+   "feu",
+   null,
+   [
+    "Add the baking powder, then fry the pancakes."
+   ]
+  ],
+  [
+   "feu",
+   null,
+   [
+    "Réchauffer au four à micro-ondes, puis verser dans une casserole."
+   ]
+  ],
+  [
+   "feu",
+   12,
+   [
+    "Tout mettre dans le robot."
+   ]
+  ],
+  [
+   "feu",
+   null,
+   []
+  ]
+ ],
+ "teintes": [
+  [
+   "cuivre",
+   [
+    "oignons",
+    "curry"
+   ]
+  ],
+  [
+   "tomate",
+   [
+    "oignons",
+    "tomates pelées",
+    "crème"
+   ]
+  ],
+  [
+   "creme",
+   [
+    "lait de coco",
+    "épinards"
+   ]
+  ],
+  [
+   "creme",
+   [
+    "chocolat blanc"
+   ]
+  ],
+  [
+   "chocolat",
+   [
+    "lait",
+    "chocolat noir"
+   ]
+  ],
+  [
+   "vert",
+   [
+    "courgettes",
+    "oignon"
+   ]
+  ],
+  [
+   "cuivre",
+   [
+    "laitue"
+   ]
+  ]
+ ]
+}

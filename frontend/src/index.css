@@ -84,6 +84,8 @@
   .cuisine-devant { will-change: transform; }
   .cuisine-teinte { opacity: .15; }
   .cuisine-sauce { transition: opacity .8s .5s; }
+  #sauce stop { transition: stop-color 1.2s .5s; }
+  .cuisine-four { transition: opacity 1.4s; }
   .cuisine-vapeur { transition: opacity 1.4s; }
   .cuisine-vapeur circle { animation: vapeur 6s linear infinite; opacity: 0; }
   @keyframes vapeur { 0% { transform: translateY(0); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-170px); opacity: 0; } }

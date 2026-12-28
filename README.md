@@ -42,6 +42,8 @@ brut, ou photo — accompagnée d'une application Android native.
   libres et changement d'étape avec les touches de volume
 - Appli Android hors ligne : la dernière liste reçue et les fiches ouvertes restent
   lisibles quand le serveur ne répond pas (lecture seule)
+- Le décor suit la recette : feu et vapeur, lueur du four, ou lumière fraîche
+  pour une salade ; le contenu de la casserole prend la teinte des ingrédients
 - Appli Android : la cuisine du site en décor (accueil et mode cuisine), les
   ingrédients tombent dans la casserole au fil des étapes
 - Appli Android : thème clair, sombre ou celui du téléphone ; couleurs Material You

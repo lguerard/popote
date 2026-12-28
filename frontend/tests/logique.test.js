@@ -6,6 +6,9 @@ import { dessin, ingredientsEtape, ingredientsParEtape, premiereEtape } from '..
 import { fromRows, toRows } from '../src/lignesRecette'
 import { repasDuJour } from '../src/repasDuJour'
 import casRepas from '../../android/app/src/test/resources/repas-du-jour.json'
+import { ambiance, teinte } from '../src/ambiance'
+import casAmbiances from '../../android/app/src/test/resources/ambiances.json'
+import casDessins from '../../android/app/src/test/resources/dessins.json'
 import cas from '../../android/app/src/test/resources/ingredients-etapes.json'
 
 beforeEach(() => localStorage.clear())
@@ -65,6 +68,13 @@ describe('repas du jour (mêmes exemples que RepasDuJourTest.kt)', () => {
   })
 })
 
+describe('décor (mêmes exemples que DecorTest.kt)', () => {
+  it.each(Object.entries(casDessins))('%s : %s', (nom, attendu) => expect(dessin(nom)).toBe(attendu))
+  it.each(casAmbiances.ambiances)('%s (%s min) : %j', (attendu, cook_time, etapes) =>
+    expect(ambiance({ cook_time, steps: etapes.map(text => ({ text })) })).toBe(attendu))
+  it.each(casAmbiances.teintes)('casserole %s : %j', (attendu, noms) => expect(teinte(noms)).toBe(attendu))
+})
+
 describe('ingrédients et étapes', () => {
   const ingredients = [
     { name: 'oignons', quantity: '2' }, { name: 'gousse d’ail', quantity: '1' }, { name: 'pois chiches' },
@@ -83,12 +93,5 @@ describe('ingrédients et étapes', () => {
   it('accepte une recette vide', () => {
     expect(premiereEtape()).toEqual([])
     expect(ingredientsEtape(undefined, undefined)).toEqual([])
-  })
-  it('choisit le dessin, en français et en anglais', () => {
-    const attendus = {
-      'lait de coco': 'conserve', 'lait demi-écrémé': 'lait', 'pommes de terre': 'patate', pomme: 'tomate', 'œufs': 'oeuf',
-      eggplant: 'bocal', 'red onion': 'oignon', 'bell pepper': 'poivron', 'black pepper': 'epice', 'huile d’olive': 'huile', riz: 'sac', câpres: 'bocal',
-    }
-    for (const [nom, attendu] of Object.entries(attendus)) expect(dessin(nom), nom).toBe(attendu)
   })
 })

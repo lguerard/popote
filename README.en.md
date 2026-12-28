@@ -38,6 +38,8 @@ The app and the recipes it produces are in French.
 - Personal notes per recipe
 - Android app: timers ring with the screen off or the app closed, with the
   countdown, pause and stop in the notification
+- The backdrop follows the recipe: flames and steam, the glow of the oven, or
+  cool light for a salad; the pot takes the colour of the ingredients
 - Android app: in cooking mode, steps read aloud, free timers and the volume
   keys to change step
 - Android app: light theme, dark theme or the phone's; Material You colours
