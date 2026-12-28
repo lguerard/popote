@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   getRecipes, getShoppingItems, generateShoppingItems, addShoppingItem, updateShoppingItem,
-  deleteShoppingItem, clearShoppingItems, shareShoppingList, unshareShoppingList,
+  deleteShoppingItem, clearShoppingItems, checkedToPantry, shareShoppingList, unshareShoppingList,
 } from '../api'
 import LienPartage from '../components/LienPartage'
 import { useAuth } from '../auth'
@@ -82,6 +82,7 @@ export function ListeParRayon({ items, aisles, onToggle, onDelete }) {
                         <span className="text-orange-600 ml-2 font-semibold">{[item.quantity, item.unit].filter(Boolean).join(' ')}</span>
                       )}
                     </span>
+                    {item.in_pantry && <span className="text-xs text-sky-700 flex-shrink-0">🧊 {t('courses.inFridge')}</span>}
                     {item.recipes?.length > 0 && (
                       <span className="text-xs text-gray-400 hidden sm:block truncate max-w-[40%]">{item.recipes.slice(0, 2).join(', ')}</span>
                     )}
@@ -132,6 +133,10 @@ export default function ListeCourses() {
     onSuccess: () => { setNouveau(''); refresh() },
   })
   const clear = useMutation({ mutationFn: clearShoppingItems, onSuccess: refresh })
+  const ranger = useMutation({
+    mutationFn: checkedToPantry,
+    onSuccess: (list) => { setList(list); qc.invalidateQueries({ queryKey: ['pantry'] }) },
+  })
   const share = useMutation({ mutationFn: shareShoppingList, onSuccess: setList })
   const unshare = useMutation({ mutationFn: unshareShoppingList, onSuccess: setList })
 
@@ -156,7 +161,8 @@ export default function ListeCourses() {
       <p className="text-sm text-gray-500 mb-4 print:hidden">
         {t(restants !== 1 ? 'courses.remainingMany' : 'courses.remainingOne', { n: restants })}
         {coches > 0 && (
-          <> · <button onClick={() => clear.mutate(true)} className="text-orange-600 hover:underline">{t('courses.removeChecked', { n: coches })}</button></>
+          <> · <button onClick={() => clear.mutate(true)} className="text-orange-600 hover:underline">{t('courses.removeChecked', { n: coches })}</button>
+            {' · '}<button onClick={() => ranger.mutate()} disabled={ranger.isPending} className="text-orange-600 hover:underline">{t('courses.toFridge')}</button></>
         )}
         {' · '}<button onClick={() => { if (confirm(t('courses.confirmClear'))) clear.mutate(false) }} className="text-red-500 hover:underline">{t('courses.clearAll')}</button>
       </p>
@@ -191,7 +197,7 @@ function ChoixRecettes({ hasItems, onDone, onCancel }) {
   const [remplacer, setRemplacer] = useState(false)
   const { data: recipes = [] } = useQuery({ queryKey: ['recipes', { limit: 1000 }], queryFn: () => getRecipes({ limit: 1000 }) })
   const gen = useMutation({
-    mutationFn: () => generateShoppingItems({ recipe_ids: selectedIds, replace: !hasItems || remplacer }),
+    mutationFn: () => generateShoppingItems({ recipe_ids: selectedIds, replace: !hasItems || remplacer, pantry: 'check' }),
     onSuccess: onDone,
   })
   const toggle = (id) => setSelectedIds(ids => ids.includes(id) ? ids.filter(i => i !== id) : [...ids, id])

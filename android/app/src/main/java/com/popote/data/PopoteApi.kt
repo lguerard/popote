@@ -162,6 +162,9 @@ interface PopoteApi {
     @DELETE("api/shopping/items")
     suspend fun clearShoppingItems(@Query("only_checked") onlyChecked: Boolean)
 
+    @POST("api/shopping/items/to-pantry")
+    suspend fun checkedToPantry(): ShoppingListResponse
+
     @POST("api/shopping/share")
     suspend fun shareShoppingList(): ShoppingListResponse
 

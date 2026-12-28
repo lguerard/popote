@@ -110,6 +110,7 @@ export const updateShoppingItem = (id, data) => api.patch(`/shopping/items/${id}
 export const deleteShoppingItem = (id) => api.delete(`/shopping/items/${id}`)
 export const clearShoppingItems = (onlyChecked) =>
   api.delete('/shopping/items', { params: { only_checked: onlyChecked } })
+export const checkedToPantry = () => api.post('/shopping/items/to-pantry').then(r => r.data)
 export const shareShoppingList = () => api.post('/shopping/share').then(r => r.data)
 export const unshareShoppingList = () => api.delete('/shopping/share').then(r => r.data)
 

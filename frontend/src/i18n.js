@@ -416,6 +416,9 @@ const fr = {
     print: '🖨️ Imprimer / PDF',
   },
   frigo: {
+    addMissingOne: "Ajouter l'ingrédient manquant aux courses",
+    addMissingMany: 'Ajouter les {n} ingrédients manquants aux courses',
+    addedToList: 'Ajouté aux courses : voir la liste',
     useSoon: 'À consommer vite',
     useSoonHint: "Touche un ingrédient pour le marquer « à consommer vite » ⏳ : les recettes qui l'utilisent passent devant.",
     usesUp: 'Utilise : {list}',
@@ -436,6 +439,8 @@ const fr = {
     missing: 'Il manque {n}',
   },
   courses: {
+    toFridge: 'les ranger au frigo',
+    inFridge: 'déjà au frigo',
     aisle: {
       produce: 'Fruits et légumes',
       meatFish: 'Boucherie et poissonnerie',
@@ -1118,6 +1123,9 @@ const en = {
     print: '🖨️ Print / PDF',
   },
   frigo: {
+    addMissingOne: 'Add the missing ingredient to the list',
+    addMissingMany: 'Add the {n} missing ingredients to the list',
+    addedToList: 'Added to the list: see it',
     useSoon: 'Use soon',
     useSoonHint: 'Tap an ingredient to mark it “use soon” ⏳: recipes using it come first.',
     usesUp: 'Uses up: {list}',
@@ -1138,6 +1146,8 @@ const en = {
     missing: '{n} missing',
   },
   courses: {
+    toFridge: 'put them in the fridge',
+    inFridge: 'in the fridge',
     aisle: {
       produce: 'Fruits & vegetables',
       meatFish: 'Meat & fish',

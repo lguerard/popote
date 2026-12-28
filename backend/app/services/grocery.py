@@ -99,7 +99,8 @@ _AISLE_KEYWORDS = {
         vermicelle, riz, quinoa, boulgour, semoule, couscous, lentille, pois chiche,
         haricot rouge, haricot blanc, flageolet, feve, polenta, flocons d avoine, avoine,
         tomate concassee, coulis de tomate, concentre de tomate, pulpe de tomate, passata,
-        bouillon, cube de bouillon, fond de veau, lait de coco, creme de coco, olive,
+        bouillon, bouillon de legume, bouillon de poulet, bouillon de volaille, bouillon de boeuf,
+        cube de bouillon, fond de veau, lait de coco, creme de coco, olive,
         capre, cornichon, thon en boite, sardine en boite, graine, graines de chia, sesame,
         noix, noisette, amande, cajou, pistache, cacahuete, pignon, levure maltee, chips""",
     "Épicerie sucrée": """
@@ -135,6 +136,41 @@ _AISLE_PHRASES = sorted(
     ),
     key=lambda item: -len(item[0]),
 )
+
+
+def _known_phrase(tokens: list[str]) -> list[str] | None:
+    """L'aliment reconnu dans un nom : « lait de coco bio » → ["lait", "coco"]."""
+    return next((phrase for phrase, _ in _AISLE_PHRASES if _contains(tokens, phrase)), None)
+
+
+def owns(name: str, pantry: list[str]) -> bool:
+    """« name » est-il déjà dans le frigo ? Prudent : sert à pré-cocher les courses.
+
+    Plus strict que rank_by_pantry : du lait ne remplace pas du lait de
+    coco, ni une pomme des pommes de terre. Dans le doute, on achète.
+    """
+    tokens = ingredient_tokens(name)
+    if not tokens:
+        return False
+    known = _known_phrase(tokens)
+    for item in pantry:
+        other = ingredient_tokens(item)
+        if sorted(other) == sorted(tokens):
+            return True
+        if known and other and known == _known_phrase(other) and (set(other) <= set(tokens) or set(tokens) <= set(other)):
+            return True
+    return False
+
+
+# Ce qui se coche sur la liste mais ne se mange pas.
+_NOT_FOOD = re.compile(
+    r"^(?:lessive|adoucissant|javel|savon|shampo|gel douche|dentifrice|brosse|eponge|essuie|sopalin|mouchoir|coton"
+    r"|papier (?!riz)|sac|film |alu|liquide vaisselle|produit|nettoyant|pile|ampoule|couche|litiere|croquette|bougie|allumette)"
+)
+
+
+def is_food(name: str) -> bool:
+    return not _NOT_FOOD.match(" ".join(ingredient_tokens(name)))
 
 
 def guess_aisle(name: str) -> str:
@@ -292,6 +328,17 @@ def _pantry_has(ingredient: list[str], pantry: list[list[str]]) -> bool:
         if set(item) <= ing or ing <= set(item):
             return True
     return False
+
+
+def missing_from_pantry(ingredients: list[dict], pantry: list[str], assume_staples: bool = True) -> list[dict]:
+    """Les lignes d'une recette que le frigo ne couvre pas : les mêmes que rank_by_pantry."""
+    pantry_tokens = [t for t in (ingredient_tokens(p) for p in pantry) if t]
+    missing = []
+    for ing in as_list(ingredients):
+        tokens = ingredient_tokens(str(ing.get("name") or "")) if isinstance(ing, dict) else []
+        if tokens and not (assume_staples and _is_staple(tokens)) and not _pantry_has(tokens, pantry_tokens):
+            missing.append(ing)
+    return missing
 
 
 def rank_by_pantry(

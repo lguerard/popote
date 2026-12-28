@@ -1,6 +1,7 @@
 import secrets
 import uuid
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -15,6 +16,7 @@ from ..models.shopping import ShoppingItem as ShoppingItemRow
 from ..models.user import User
 from ..schemas.recipe import ShoppingItem, ShoppingListRequest
 from ..services import achievement_service, grocery
+from ..services.pantry import add_to_pantry, list_pantry
 from ..services.shopping_list import add_merged, last_position, list_items
 
 router = APIRouter(tags=["shopping"])
@@ -51,6 +53,8 @@ class ShoppingItemOut(BaseModel):
     aisle: str
     recipes: list[str] = []
     checked: bool = False
+    # Déjà dans le frigo du compte.
+    in_pantry: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -69,6 +73,11 @@ class GenerateIn(BaseModel):
     date_to: date | None = None
     # False : ajoute à la liste existante au lieu de la remplacer.
     replace: bool = True
+    # Ce qui est déjà au frigo : « check » l'ajoute coché, « skip » ne
+    # l'ajoute pas (bouton « ajouter ce qu'il manque » de la page Frigo).
+    pantry: Literal["ignore", "check", "skip"] = "ignore"
+    # Avec « skip » : sel, poivre, huile et eau sont supposés présents.
+    assume_staples: bool = True
 
 
 class ItemIn(BaseModel):
@@ -86,8 +95,12 @@ class ItemPatch(BaseModel):
 
 
 async def _list_out(db: AsyncSession, user: User) -> ShoppingListOut:
+    pantry = [p.name for p in await list_pantry(db, user.id)]
     return ShoppingListOut(
-        items=[ShoppingItemOut.model_validate(r) for r in await list_items(db, user.id)],
+        items=[
+            ShoppingItemOut.model_validate(r).model_copy(update={"in_pantry": grocery.owns(r.name, pantry)})
+            for r in await list_items(db, user.id)
+        ],
         aisles=list(grocery.AISLES),
         share_token=user.shopping_share_token,
     )
@@ -121,8 +134,15 @@ async def generate_items(
             select(Recipe).where(Recipe.id.in_(set(recipe_ids)), Recipe.owner_id == user.id)
         )).scalars().all()
     }
+    pantry = [] if req.pantry == "ignore" else [p.name for p in await list_pantry(db, user.id)]
+
+    def wanted(recipe: Recipe) -> list[dict]:
+        if req.pantry != "skip":
+            return recipe.ingredients
+        return grocery.missing_from_pantry(recipe.ingredients, pantry, req.assume_staples)
+
     merged = grocery.merge_ingredients(
-        [(recipes[rid].title, recipes[rid].ingredients) for rid in recipe_ids if rid in recipes]
+        [(recipes[rid].title, wanted(recipes[rid])) for rid in recipe_ids if rid in recipes]
     )
 
     existing = [] if req.replace else [
@@ -130,6 +150,10 @@ async def generate_items(
     ]
     if req.replace:
         await db.execute(delete(ShoppingItemRow).where(ShoppingItemRow.owner_id == user.id))
+    if req.pantry == "check":
+        # À part : un article coché ne se fond pas dans un article à acheter.
+        await add_merged(db, user.id, [{**i, "checked": True} for i in merged if grocery.owns(i["name"], pantry)], [])
+        merged = [i for i in merged if not grocery.owns(i["name"], pantry)]
     await add_merged(db, user.id, merged, existing)
     await db.commit()
     await achievement_service.on_shopping_generated(db)
@@ -197,6 +221,17 @@ async def clear_items(
         q = q.where(ShoppingItemRow.checked.is_(True))
     await db.execute(q)
     await db.commit()
+
+
+@router.post("/shopping/items/to-pantry", response_model=ShoppingListOut)
+async def checked_to_pantry(db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    """Range les articles cochés au frigo et les retire de la liste."""
+    checked = [r for r in await list_items(db, user.id) if r.checked]
+    await add_to_pantry(db, user.id, [r.name for r in checked if grocery.is_food(r.name)])
+    for row in checked:
+        await db.delete(row)
+    await db.commit()
+    return await _list_out(db, user)
 
 
 @router.post("/shopping/share", response_model=ShoppingListOut)

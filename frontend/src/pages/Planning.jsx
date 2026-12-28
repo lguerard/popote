@@ -70,7 +70,7 @@ export default function Planning() {
       const replace = !current.items.some(i => !i.checked) || window.confirm(
         t('planning.confirmReplace')
       )
-      return generateShoppingItems({ date_from: dateFrom, date_to: dateTo, replace })
+      return generateShoppingItems({ date_from: dateFrom, date_to: dateTo, replace, pantry: 'check' })
     },
     onSuccess: (list) => { qc.setQueryData(['shopping-items'], list); navigate('/courses') },
   })
