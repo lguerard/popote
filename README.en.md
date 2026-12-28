@@ -53,6 +53,8 @@ The app and the recipes it produces are in French.
   cool light for a salad; the pot takes the colour of the ingredients
 - Whole meal: two recipes ready at the same time; Popote works out when to start
   each one and cooks them side by side, with shared timers
+- Voice commands while cooking, on Android as on the site: “next”, “previous”,
+  “repeat”, “timer”, “ingredients”
 - Android widgets: the next planned meal with a “Cook” button, and the shopping
   list to tick from the home screen
 - Android app: in cooking mode, steps read aloud, free timers and the volume

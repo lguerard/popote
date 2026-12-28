@@ -11,12 +11,18 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
 
+    <!-- Commandes vocales du mode cuisine : demandé en les activant, micro coupé
+         dès qu'on quitte l'écran. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
     <!-- Android 11+ : sans cette déclaration, l'appli ne « voit » pas
          MyFitnessPal et ne peut pas l'ouvrir (export de recette), ni la
-         synthèse vocale du téléphone. -->
+         synthèse et la reconnaissance vocales du téléphone. -->
     <queries>
         <package android:name="com.myfitnesspal.android" />
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
     </queries>
 
     <application

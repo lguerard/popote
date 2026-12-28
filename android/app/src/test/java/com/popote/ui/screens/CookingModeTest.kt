@@ -11,11 +11,16 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import android.Manifest
+import android.os.Bundle
+import android.os.Looper
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import com.google.gson.Gson
 import com.popote.data.Minuteurs
 import com.popote.data.TouchesVolume
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -27,7 +32,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowAlarmManager
+import org.robolectric.shadows.ShadowSpeechRecognizer
 import org.robolectric.shadows.ShadowTextToSpeech
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 class CookingModeTest {
@@ -50,6 +57,45 @@ class CookingModeTest {
 
     private fun demarrerVoix() = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())
         .apply { onInitListener.onInit(TextToSpeech.SUCCESS) }
+
+    @Test
+    fun `obeit a la voix, et n'ecoute pas ce qu'elle lit elle-meme`() {
+        val appli = RuntimeEnvironment.getApplication()
+        shadowOf(appli).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        compose.setContent { CookingModeOverlay(recette, onExit = {}, onCooked = {}) }
+        compose.onNodeWithText("Mains libres").performScrollTo().performClick()
+        compose.waitForIdle()
+        val voix = demarrerVoix()
+        fun attendre() { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3)); compose.waitForIdle() }
+        fun entendre(texte: String) {
+            shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).triggerOnResults(
+                Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(texte)) })
+            compose.waitForIdle()
+        }
+        attendre()
+        entendre("suivant")
+        compose.onNodeWithText("Verser le riz.").assertIsDisplayed()
+        assertEquals("Étape 1. Verser le riz.", voix.lastSpokenText)
+        entendre("étape suivante")
+        entendre("lance le minuteur")
+        assertEquals(1200, Minuteurs.liste.value.single().reste)
+        assertEquals("Minuteur lancé", voix.lastSpokenText)
+        entendre("précédent")
+        compose.onNodeWithText("Verser le riz.").assertIsDisplayed()
+
+        // La langue manque sur le téléphone : le service habituel prend le relais.
+        val premier = ShadowSpeechRecognizer.getLatestSpeechRecognizer()
+        shadowOf(premier).triggerOnError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+        attendre()
+        assertNotSame(premier, ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        // Service en panne : le micro se coupe et l'écran le dit.
+        repeat(5) {
+            shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).triggerOnError(SpeechRecognizer.ERROR_SERVER)
+            attendre()
+        }
+        compose.onNodeWithText("La reconnaissance vocale du téléphone ne répond pas.").assertExists()
+    }
 
     @Test
     fun `lit chaque étape et annonce la fin du minuteur`() {

@@ -186,10 +186,12 @@ internal fun DeuxRecettes(
 ) {
     val garde = rememberSaveableStateHolder()
     val plat = plats[devant]
+    val mainsLibres = rememberSaveable { mutableStateOf(false) }
     garde.SaveableStateProvider(plat.recette.id) {
         CookingModeOverlay(
             plat.recette, plat.echelle, onExit = onExit,
             onCooked = { note -> onFini(devant, true, note) }, onSansNote = { onFini(devant, false, null) },
+            mainsLibres = mainsLibres,
             onglets = {
                 val hero = heroColors()
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
