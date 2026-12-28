@@ -89,7 +89,9 @@
   .cuisine-vapeur { transition: opacity 1.4s; }
   .cuisine-vapeur circle { animation: vapeur 6s linear infinite; opacity: 0; }
   @keyframes vapeur { 0% { transform: translateY(0); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-170px); opacity: 0; } }
-  .cuisine-feu { transform-origin: 800px 548px; transition: transform 1s; }
+  .cuisine-feu { transform-origin: 800px 536px; transition: transform 1s, opacity 1s; }
+  .cuisine-flammes { transform-origin: 800px 536px; animation: flamme 1.8s ease-in-out infinite; }
+  @keyframes flamme { 0%, 100% { transform: scale(1, 1); } 35% { transform: scale(1.015, 1.045); } 65% { transform: scale(0.99, 0.96); } }
   .heros { position: relative; left: 50%; width: 100vw; margin-left: -50vw; height: 632px; margin-top: -96px; }
   /* Les boutons de repas prennent une ligne : l'étagère descend d'autant. */
   @media (max-width: 639px) { .heros-choix { height: 688px; } }

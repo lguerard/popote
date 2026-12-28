@@ -37,12 +37,40 @@ const melange = (a, b, f) => '#' + [1, 3, 5].map((i) => {
 
 const PLACES = 6
 
+// Brûleur en fonte et couronne de flammes peints (repère 1600 × 600).
+const BRULEUR = { x: 654, y: 381, w: 292, h: 179 }
+const FLAMMES = { x: 700, y: 442, w: 200, h: 94 }
+
+// Récipient central selon la recette : casserole sur le gaz, plat à gratin
+// pour le four, saladier en bois d'olivier pour la cuisine fraîche.
+const RECIPIENTS = {
+  feu: {
+    img: 'casserole', x: 669, y: 356, w: 262, h: 160,
+    sauce: { cy: 402, rx: 90, ry: 28 },
+    devant: 'M640 396h61a99 37 0 0 0 198 0h61v140H640z',
+    chute: 130,
+  },
+  four: {
+    img: 'plat_four', x: 655, y: 411, w: 290, h: 139,
+    sauce: { cy: 468, rx: 102, ry: 31 },
+    devant: 'M640 458h46a114 46 0 0 0 228 0h46v110H640z',
+    chute: 154,
+  },
+  froid: {
+    img: 'saladier', x: 676, y: 373, w: 248, h: 177,
+    sauce: { cy: 444, rx: 96, ry: 29 },
+    devant: 'M640 428h50a110 48 0 0 0 220 0h50v140H640z',
+    chute: 146,
+  },
+}
+
 // Ce qui reste sur l'étagère, de part et d'autre (écrans larges).
 const DECOR = [['huile', 290], ['bocal', 352], ['citron', 420], ['patate', 484], ['lait', 1110], ['sac', 1176], ['poivron', 1246], ['champignon', 1312], ['oeuf', 1366]]
 
 /**
- * Le décor : mur carrelé, étagère et casserole en cuivre. `ingredients` : { nom, dedans }
- * dans l'ordre où ils servent ; ils tombent dans la casserole quand `dedans`
+ * Le décor : mur carrelé, étagère et récipient adapté à la recette (casserole
+ * sur le feu, plat à gratin au four ou saladier en bois). `ingredients` : { nom, dedans }
+ * dans l'ordre où ils servent ; ils tombent dans le récipient quand `dedans`
  * passe à vrai. Le mur est dans un calque à part : la vapeur bouge sans cesse,
  * inutile de le redessiner à chaque image. Au-delà de six, les suivants arrivent quand l'étagère est vide.
  * `ambiance` : « feu », « four » (lueur au lieu des flammes) ou « froid » (ni feu ni vapeur).
@@ -59,12 +87,14 @@ export default function Cuisine({ ingredients = [], feu = 0.4, vapeur = 0.15, lu
   }, [lumiere, ambiance])
 
   const gaz = ambiance === 'feu'
+  const recipient = RECIPIENTS[ambiance] || RECIPIENTS.feu
   const dedans = ingredients.filter(x => x.dedans).map(x => x.nom)
   const sauce = couleursSauce(dedans)
   // Une salade ne baigne pas dans la sauce ; une crème ou une mousse, si.
   const remplie = dedans.length > 0 && (ambiance !== 'froid' || ['creme', 'chocolat'].includes(teinte(dedans)))
   const vague = (i) => Math.floor(i / PLACES)
   const enAttente = (i) => ingredients.slice(0, vague(i) * PLACES).some(x => !x.dedans)
+  const vapeurY = recipient.y + 34
 
   return (
     <>
@@ -82,34 +112,36 @@ export default function Cuisine({ ingredients = [], feu = 0.4, vapeur = 0.15, lu
       <defs>
         <radialGradient id="sauce">{sauce.map((c, i) => <stop key={i} offset={[0, .7, 1][i]} style={{ stopColor: c }} />)}</radialGradient>
         <radialGradient id="four"><stop stopColor="#ff9a3d" stopOpacity=".85" /><stop offset=".5" stopColor="#ff7a2a" stopOpacity=".35" /><stop offset="1" stopColor="#ff7a2a" stopOpacity="0" /></radialGradient>
-        <clipPath id="devant"><path d="M640 396h61a99 37 0 0 0 198 0h61v140H640z" /></clipPath>
-        <linearGradient id="flamme" x2="0" y2="1"><stop stopColor="#ffb84d" /><stop offset=".6" stopColor="#ff7a2a" /><stop offset="1" stopColor="#4aa8ff" /></linearGradient>
+        <radialGradient id="lueur-feu"><stop stopColor="#ff9434" stopOpacity=".72" /><stop offset=".55" stopColor="#ff6e20" stopOpacity=".28" /><stop offset="1" stopColor="#ff6e20" stopOpacity="0" /></radialGradient>
+        <clipPath id="devant"><path d={recipient.devant} /></clipPath>
         <radialGradient id="bouffee"><stop stopColor="#fff6e4" stopOpacity=".75" /><stop offset="1" stopColor="#fff6e4" stopOpacity="0" /></radialGradient>
       </defs>
       <ellipse className="cuisine-four" cx="800" cy="545" rx="330" ry="120" fill="url(#four)" style={{ opacity: ambiance === 'four' ? feu : 0 }} />
-      {gaz && <g className="cuisine-feu" fill="url(#flamme)" style={{ transform: `scaleY(${feu})` }}>
-        <path d="M716 548c-8-20 8-26 8-40 14 14 16 28 8 40zM752 548c-10-24 8-30 8-48 16 18 20 34 10 48zM790 548c-10-26 10-34 10-52 16 20 20 38 10 52zM830 548c-10-24 8-30 8-48 16 18 20 34 10 48zM868 548c-8-20 8-26 8-40 14 14 16 28 8 40z" />
-      </g>}
-      {gaz && <path fill="none" stroke="#14110f" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" d="M694 515h212M708 516v30M892 516v30" />}
-      {/* Sans brûleur, la casserole est posée sur le plan de travail. */}
-      <g transform={gaz ? undefined : 'translate(0 30)'}>
-      <image href={IMAGES.casserole} x="669" y="356" width="262" height="160" />
-      <ellipse className="cuisine-sauce" cx="800" cy="402" rx="90" ry="28" fill="url(#sauce)" style={{ opacity: remplie ? 0.95 : 0 }} />
-      </g>
+      {gaz && <ellipse className="cuisine-four" cx="800" cy="516" rx="185" ry="56" fill="url(#lueur-feu)" style={{ opacity: feu }} />}
+      {gaz && <image href={IMAGES.bruleur} x={BRULEUR.x} y={BRULEUR.y} width={BRULEUR.w} height={BRULEUR.h} />}
+      {gaz && (
+        <g className="cuisine-feu" style={{ transform: `scaleY(${Math.max(0.01, feu)})`, opacity: feu > 0 ? 1 : 0 }}>
+          <g className="cuisine-flammes">
+            <image href={IMAGES.flammes} x={FLAMMES.x} y={FLAMMES.y} width={FLAMMES.w} height={FLAMMES.h} />
+          </g>
+        </g>
+      )}
+      <image href={IMAGES[recipient.img]} x={recipient.x} y={recipient.y} width={recipient.w} height={recipient.h} />
+      <ellipse className="cuisine-sauce" cx="800" cy={recipient.sauce.cy} rx={recipient.sauce.rx} ry={recipient.sauce.ry} fill="url(#sauce)" style={{ opacity: remplie ? 0.95 : 0 }} />
       {ingredients.map(({ nom, dedans }, i) => {
         const place = i % PLACES
         return (
           <g key={i} transform={`translate(${635 + place * 66} 321)`}>
             <g className={`cuisine-item ${dedans ? 'dedans' : enAttente(i) ? 'attend' : ''}`}
-              style={dedans ? { transform: `translate(${165 - place * 66}px, 130px) rotate(${place % 2 ? 50 : -50}deg)` } : undefined}>
+              style={dedans ? { transform: `translate(${165 - place * 66}px, ${recipient.chute}px) rotate(${place % 2 ? 50 : -50}deg)` } : undefined}>
               <Pose nom={dessin(nom)} />
             </g>
           </g>
         )
       })}
-      <image href={IMAGES.casserole} x="669" y="356" width="262" height="160" clipPath="url(#devant)" transform={gaz ? undefined : 'translate(0 30)'} />
+      <image href={IMAGES[recipient.img]} x={recipient.x} y={recipient.y} width={recipient.w} height={recipient.h} clipPath="url(#devant)" />
       <g className="cuisine-vapeur" fill="url(#bouffee)" style={{ opacity: gaz ? vapeur : ambiance === 'four' ? vapeur / 2 : 0 }}>
-        {[[752, 390, 46], [808, 384, 60], [856, 392, 48], [776, 386, 56], [834, 388, 54], [796, 392, 50]].map(([x, y, r], i) => (
+        {[[752, vapeurY, 46], [808, vapeurY - 6, 60], [856, vapeurY + 2, 48], [776, vapeurY - 4, 56], [834, vapeurY - 2, 54], [796, vapeurY + 2, 50]].map(([x, y, r], i) => (
           <circle key={i} cx={x} cy={y} r={r} style={{ animationDelay: `-${i}s` }} />
         ))}
       </g>
