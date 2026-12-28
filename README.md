@@ -36,6 +36,8 @@ brut, ou photo — accompagnée d'une application Android native.
   les recettes qui n'en ont pas, puis à chaque ajout (`AUTO_NUTRITION`)
 - Notes personnelles par recette
 - Appli Android en français ou en anglais, selon la langue du compte (Paramètres → Langue)
+- Appli Android : les minuteurs sonnent écran éteint ou appli fermée, avec le
+  décompte, la pause et l'arrêt dans la notification
 - Appli Android hors ligne : la dernière liste reçue et les fiches ouvertes restent
   lisibles quand le serveur ne répond pas (lecture seule)
 - Appli Android : la cuisine du site en décor (accueil et mode cuisine), les
