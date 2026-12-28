@@ -363,6 +363,8 @@ class RecipeRepository(private val context: Context) {
     suspend fun getShoppingList(ids: List<String>): List<ShoppingItem> = api().getShoppingList(ShoppingListRequest(ids))
     suspend fun getMealPlans(dateFrom: String? = null, dateTo: String? = null): List<MealPlan> = api().getMealPlans(dateFrom, dateTo)
     suspend fun createMealPlan(data: MealPlanCreate): MealPlan = api().createMealPlan(data)
+    suspend fun getMealNutrition(dateFrom: String, dateTo: String): NutritionSummary = api().getMealNutrition(dateFrom, dateTo)
+    suspend fun suggestMeals(request: SuggestMealsRequest): List<MealSuggestion> = api().suggestMeals(request)
     suspend fun deleteMealPlan(id: String) = api().deleteMealPlan(id)
 
     suspend fun getAchievements(): List<Achievement> = api().getAchievements()

@@ -42,6 +42,9 @@ The app and the recipes it produces are in French.
   website and the app; possible recipes are ranked, those using an ingredient
   marked “use soon” first; one button adds what's missing to the shopping list,
   and ticked items go to the fridge
+- Meal planner: calories and macros per day and on average, and “Fill the free
+  days” (maximum time on weekdays, never-cooked recipes, shared ingredients),
+  suggested before anything is added
 - Shopping list: put the aisles in your store's order, including for the
   household link
 - The backdrop follows the recipe: flames and steam, the glow of the oven, or

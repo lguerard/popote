@@ -178,6 +178,42 @@ data class MealPlanCreate(
     val recipe_thumbnail: String? = null,
 )
 
+data class DayNutrition(
+    val date: String, val meals: Int, val missing: Int,
+    val calories: Int, val proteins: Int, val carbs: Int, val fat: Int, val fiber: Int,
+)
+
+data class AverageNutrition(val calories: Int, val proteins: Int, val carbs: Int, val fat: Int, val fiber: Int)
+
+/** Bilan du planning pour une personne : une portion de chaque repas. */
+data class NutritionSummary(
+    val days: List<DayNutrition> = emptyList(),
+    val average: AverageNutrition? = null,
+    val average_days: Int = 0,
+)
+
+data class SuggestMealsRequest(
+    val date_from: String,
+    val date_to: String,
+    val meal_types: List<String>,
+    val max_weekday_minutes: Int? = null,
+    val never_cooked: Boolean = false,
+    val exclude: List<String> = emptyList(),
+)
+
+data class MealSuggestion(
+    val date: String,
+    val meal_type: String,
+    val recipe_id: String,
+    val recipe_title: String,
+    val display_title: String,
+    val recipe_thumbnail: String? = null,
+    val total_time: Int? = null,
+    val never_cooked: Boolean = false,
+    val shares: List<String> = emptyList(),
+    val uses_soon: List<String> = emptyList(),
+)
+
 data class ShoppingListRequest(val recipe_ids: List<String>)
 data class ShoppingItem(val name: String, val quantity: String?, val unit: String?, val recipes: List<String>)
 
