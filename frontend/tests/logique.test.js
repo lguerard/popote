@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { BLOCS, basculerBloc, enregistrerBlocs, largeurs, lireBlocs } from '../src/accueilBlocs'
 import { contenuAffiche } from '../src/contenuRecette'
 import { cles, translate } from '../src/i18n'
-import { dessin, ingredientsEtape, premiereEtape } from '../src/ingredients'
+import { dessin, ingredientsEtape, ingredientsParEtape, premiereEtape } from '../src/ingredients'
 import { fromRows, toRows } from '../src/lignesRecette'
+import cas from '../../android/app/src/test/resources/ingredients-etapes.json'
 
 beforeEach(() => localStorage.clear())
 
@@ -67,6 +68,8 @@ describe('ingrédients et étapes', () => {
   it('retrouve à quelle étape sert chaque ingrédient', () =>
     expect(premiereEtape(ingredients, steps)).toEqual([0, 0, 1, 1, 2, -1]))
   it('cite les ingrédients d’une étape', () => expect(ingredientsEtape(ingredients, steps[1].text)).toEqual([2, 3]))
+  // Les mêmes exemples que l'appli Android (EtapesTest.kt).
+  it.each(cas)('$nom', ({ ingredients, etapes, attendu }) => expect(ingredientsParEtape(ingredients, etapes)).toEqual(attendu))
   it('accepte une recette vide', () => {
     expect(premiereEtape()).toEqual([])
     expect(ingredientsEtape(undefined, undefined)).toEqual([])

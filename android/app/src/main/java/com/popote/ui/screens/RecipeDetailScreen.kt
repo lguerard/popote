@@ -107,7 +107,7 @@ fun RecipeDetailScreen(
     var showRename by remember { mutableStateOf(false) }
     val saving by vm.saving.collectAsState()
     // Partagé avec le mode cuisine : il affiche les quantités pour ces portions.
-    var scale by remember { mutableDoubleStateOf(1.0) }
+    var scale by rememberSaveable { mutableDoubleStateOf(1.0) }
 
     val context = LocalContext.current
 

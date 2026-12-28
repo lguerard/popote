@@ -6,7 +6,7 @@ import { parseStepTime, formatTime } from '../components/Timer'
 import { sectionStart, SectionTitle } from '../components/Sections'
 import Etoiles from '../components/Etoiles'
 import Cuisine from '../components/Cuisine'
-import { ingredientsEtape, libelle, premiereEtape } from '../ingredients'
+import { ingredientsParEtape, libelle, premiereEtape } from '../ingredients'
 import { useAuth } from '../auth'
 import { contenuAffiche, DELAI_RELECTURE_TRADUCTION } from '../contenuRecette'
 
@@ -236,13 +236,15 @@ export default function ModeCuisine() {
   }
 
   // L'étagère : les ingrédients dans l'ordre où la recette s'en sert. Ceux
-  // qu'aucune étape ne cite restent dans la liste, pas sur l'étagère.
+  // qu'aucune étape ne désigne restent dans la liste, pas sur l'étagère.
   const etagere = useMemo(() => {
     const ingredients = recipe?.ingredients || []
     const rangs = premiereEtape(ingredients, recipe?.steps || [])
     return ingredients.map((ing, i) => ({ nom: ing.name, etape: rangs[i] }))
       .filter(x => x.etape >= 0).sort((a, b) => a.etape - b.etape)
   }, [recipe?.ingredients, recipe?.steps])
+
+  const parEtape = useMemo(() => ingredientsParEtape(recipe?.ingredients || [], steps), [recipe?.ingredients, recipe?.steps])
 
   if (isError) return (
     <div className="fixed inset-0 z-50 bg-nuit flex flex-col items-center justify-center gap-4">
@@ -254,7 +256,7 @@ export default function ModeCuisine() {
 
   const avancement = steps.length > 1 ? stepIdx / (steps.length - 1) : 0
   const derniere = stepIdx >= steps.length - 1
-  const aAjouter = step ? ingredientsEtape(recipe.ingredients, step.text).map(i => recipe.ingredients[i]) : []
+  const aAjouter = (parEtape[stepIdx] || []).map(i => recipe.ingredients[i])
   const outil = 'h-11 px-4 flex-shrink-0 inline-flex items-center gap-2 rounded-full text-sm font-semibold whitespace-nowrap'
 
   return (

@@ -19,8 +19,8 @@ The app and the recipes it produces are in French.
   for non-European languages
 - **Websites** via headless Playwright (Marmiton, 750g, etc.)
 - **Free text** in any language — automatically converted to French
-- **Photo / OCR** — send a photo of a cookbook page (web interface only
-  for now)
+- **Photo / OCR** — send a photo of a cookbook page or a handwritten
+  card, from the website or the Android app
 - **Several links at once** (saved reels, bookmarks…): pasted in bulk,
   extracted one after another, skipping the ones already imported
 
@@ -145,7 +145,7 @@ perfectionist — each with its own progress bar.
 ![Add](screenshots/android/add.png)
 
 > Extraction runs in the background, with live status polling.
-> (Adding by photo/OCR is done through the web interface.)
+> Adding from a photo is on the same screen.
 
 ---
 
