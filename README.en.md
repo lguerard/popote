@@ -46,7 +46,8 @@ The app and the recipes it produces are in French.
 
 ### Cooking tools
 
-- **Cooking mode**: full screen, step by step, screen kept on
+- **Cooking mode**: full screen, a tick list to get ready, then step by step,
+  for the servings you chose, screen kept on
 - **Shopping list**: select several recipes → merged list
 - **Meal planner**: weekly calendar (breakfast/lunch/dinner/snack)
 - PDF export through the browser's print dialog

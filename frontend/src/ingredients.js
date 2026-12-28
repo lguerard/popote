@@ -1,6 +1,8 @@
 // Ingrédients et étapes : quel dessin montrer, et à quelle étape chaque
 // ingrédient sert. Les recettes n'ont pas ce lien : on le lit dans le texte.
 
+import { scaleQty } from './quantites'
+
 export const plier = (texte) => (texte || '').toLowerCase()
   .replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 
@@ -114,4 +116,4 @@ export function premiereEtape(ingredients = [], steps = []) {
   return ingredients.map((_, i) => parEtape.findIndex(c => c.includes(i)))
 }
 
-export const libelle = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolean).join(' ')
+export const libelle = (ing, scale = 1) => [scaleQty(ing.quantity, scale), ing.unit, ing.name].filter(Boolean).join(' ')

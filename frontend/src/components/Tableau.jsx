@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { getMealPlans, getRecipe, getShoppingItems } from '../api'
@@ -6,6 +7,7 @@ import { useAuth } from '../auth'
 import { libelleCategorie } from '../i18n'
 import { largeurs } from '../accueilBlocs'
 import { libelle, premiereEtape } from '../ingredients'
+import { avecEchelle } from '../quantites'
 import Cuisine, { DessinIngredient } from './Cuisine'
 import { contenuAffiche, DELAI_RELECTURE_TRADUCTION } from '../contenuRecette'
 
@@ -51,6 +53,14 @@ export default function Tableau({ affiches, outils }) {
   // Affichage seulement : dans la langue du compte quand elle est traduite.
   const recipe = brute && contenuAffiche(brute)
 
+  // Portions choisies ici, gardées en lançant le mode cuisine ; celles de la
+  // recette tant qu'on n'y touche pas.
+  const [choix, setChoix] = useState({})
+  const base = recipe?.servings > 0 ? recipe.servings : null
+  const portions = (choix.id === recipe?.id && choix.portions) || base
+  const scale = base ? portions / base : 1
+  const changerPortions = (n) => setChoix({ id: recipe.id, portions: Math.min(24, Math.max(1, n)) })
+
   const items = shopping?.items || []
   const left = items.filter(i => !i.checked).length
   const done = items.length - left
@@ -90,7 +100,7 @@ export default function Tableau({ affiches, outils }) {
                 </h1>
                 <p className="mt-2 max-w-[40ch] text-gray-600">
                   {plan
-                    ? [total > 0 && `${total} min`, recipe?.servings && t('tableau.servings', { n: recipe.servings }), recipe?.category && libelleCategorie(lang, recipe.category)]
+                    ? [total > 0 && `${total} min`, portions && t('tableau.servings', { n: portions }), recipe?.category && libelleCategorie(lang, recipe.category)]
                       .filter(Boolean).join(' · ')
                     : !planEnCours && t('tableau.nothingPlannedHint')}
                 </p>
@@ -100,11 +110,11 @@ export default function Tableau({ affiches, outils }) {
             <div className="mt-auto flex justify-center gap-2">
               {plan ? (
                 <>
-                  <Link to={`/recettes/${plan.recipe_id}/cuisine`} className="btn-cta">
+                  <Link to={avecEchelle(`/recettes/${plan.recipe_id}/cuisine`, scale)} className="btn-cta">
                     <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
                     {t('tableau.startCooking')}
                   </Link>
-                  <Link to={`/recettes/${plan.recipe_id}`} className="btn-verre">{t('tableau.seeRecipe')}</Link>
+                  <Link to={avecEchelle(`/recettes/${plan.recipe_id}`, scale)} className="btn-verre">{t('tableau.seeRecipe')}</Link>
                 </>
               ) : !planEnCours && (
                 <>
@@ -126,17 +136,29 @@ export default function Tableau({ affiches, outils }) {
             <img src={recipe?.thumbnail_url || plan?.recipe_thumbnail} alt="" className="w-16 h-16 -my-2 rounded-full object-cover" />
           )}
         </div>
+        {base && (
+          <div role="group" aria-label={t('tableau.portions')} className="flex items-center justify-between gap-4 mb-2">
+            <span className="text-gray-600">{t('tableau.portions')}</span>
+            <span className="flex items-center rounded-full bg-white/10">
+              <button onClick={() => changerPortions(portions - 1)} disabled={portions <= 1} aria-label={t('tableau.lessServings')}
+                className="w-11 h-11 rounded-full text-xl disabled:opacity-30 hover:bg-white/10">−</button>
+              <span className="min-w-8 text-center text-xl font-bold" aria-live="polite">{portions}</span>
+              <button onClick={() => changerPortions(portions + 1)} disabled={portions >= 24} aria-label={t('tableau.moreServings')}
+                className="w-11 h-11 rounded-full text-xl disabled:opacity-30 hover:bg-white/10">+</button>
+            </span>
+          </div>
+        )}
         <ul className="grid sm:grid-cols-2 sm:gap-x-6">
           {ingredients.slice(0, 10).map((ing, i) => (
             <li key={i} className="flex items-center gap-3 min-h-14 border-t border-white/10">
               <DessinIngredient nom={ing.name} />
               <span className="flex-1 font-semibold">{ing.name}</span>
-              <span className="text-gray-600 text-right">{libelle({ ...ing, name: '' })}</span>
+              <span className="text-gray-600 text-right">{libelle({ ...ing, name: '' }, scale)}</span>
             </li>
           ))}
         </ul>
         {ingredients.length > 10 && (
-          <Link to={`/recettes/${plan.recipe_id}`} className="mt-2 h-11 inline-flex items-center font-semibold text-orange-600 hover:underline">
+          <Link to={avecEchelle(`/recettes/${plan.recipe_id}`, scale)} className="mt-2 h-11 inline-flex items-center font-semibold text-orange-600 hover:underline">
             {t(ingredients.length - 10 > 1 ? 'tableau.moreMany' : 'tableau.moreOne', { n: ingredients.length - 10 })}
           </Link>
         )}
