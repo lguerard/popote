@@ -14,10 +14,11 @@ permissions:
   contents: write
 
 jobs:
-  # ── Debug build — dev branch & PRs ──────────────────────────────────────────
+  # ── Debug build — every push & PR ───────────────────────────────────────────
+  # Sur main aussi : seul main enregistre le cache que les PR relisent, et sans
+  # les tests leurs bibliothèques seraient retéléchargées à chaque PR.
   build-debug:
     name: Debug APK
-    if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,8 +27,9 @@ jobs:
         with:
           java-version: "17"
           distribution: temurin
-          cache: gradle
 
+      # Seul cache de Gradle : celui de setup-java (« cache: gradle ») crée
+      # ~/.gradle avant lui, et setup-gradle ne restaure alors plus rien.
       - uses: gradle/actions/setup-gradle@v4
 
       - run: chmod +x android/gradlew
@@ -152,7 +154,6 @@ jobs:
         with:
           java-version: "17"
           distribution: temurin
-          cache: gradle
 
       - uses: gradle/actions/setup-gradle@v4
 
