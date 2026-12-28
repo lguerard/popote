@@ -23,6 +23,7 @@ from sqlalchemy.ext.compiler import compiles
 from app import models  # noqa: F401  (toutes les tables)
 from app.database import Base
 from app.models.meal_plan import MealPlan, MealType
+from app.models.pantry import PantryItem  # noqa: E402
 from app.models.recipe import ExtractionStatus, Recipe
 from app.models.shopping import ShoppingItem
 from app.models.user import User
@@ -412,12 +413,25 @@ def test_scale_recipe():
     assert outcome.result["ingredients"][2] == "2 oignon"  # 1,5 oignon → arrondi au-dessus
 
 
+def test_the_saved_fridge_is_used_when_no_ingredient_is_given():
+    async def scenario(db):
+        empty = await call(db, db.alice, "cuisiner_avec", {})
+        async with db.sessions() as s:
+            s.add(PantryItem(owner_id=db.alice, name="poulet", use_soon=True))
+            await s.commit()
+        return db, empty, await call(db, db.alice, "cuisiner_avec", {}), await call(db, db.bob, "cuisiner_avec", {})
+
+    db, empty, mine, bob = run(scenario)
+    assert "vide" in empty.result["remarque"] and "vide" in bob.result["remarque"]
+    assert [(r["id"], r["a_consommer_vite"]) for r in mine.result["recettes"]] == [(str(db.curry), ["poulet"])]
+
+
 @pytest.mark.parametrize("name, arguments, message", [
     ("chercher_recettes", {"texte": "x", "inconnu": 1}, "champ inconnu"),
     ("chercher_recettes", {"categorie": "pizza"}, "catégorie inconnue"),
     ("chercher_recettes", {"max_minutes": -5}, "max_minutes"),
     ("chercher_recettes", {"texte": "x" * 101}, "texte"),
-    ("cuisiner_avec", {}, "ingredients"),
+    ("cuisiner_avec", {"ingredients": "poulet"}, "ingredients"),
     ("cuisiner_avec", {"ingredients": [f"i{n}" for n in range(16)]}, "ingredients"),
     ("adapter_quantites", {"recette_id": str(uuid.uuid4()), "portions": 0}, "portions"),
     ("ajouter_au_planning", {"elements": [{"recette_id": str(uuid.uuid4()), "date": "demain",

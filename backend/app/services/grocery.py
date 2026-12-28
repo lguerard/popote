@@ -295,7 +295,7 @@ def _pantry_has(ingredient: list[str], pantry: list[list[str]]) -> bool:
 
 
 def rank_by_pantry(
-    recipes: list[dict], pantry: list[str], assume_staples: bool = True,
+    recipes: list[dict], pantry: list[str], assume_staples: bool = True, soon: list[str] = (),
 ) -> list[dict]:
     """Classe des recettes selon ce qu'on a déjà sous la main.
 
@@ -307,20 +307,24 @@ def rank_by_pantry(
         Ce qu'il y a dans le frigo / les placards, en texte libre.
     assume_staples : bool
         Ne pas compter sel, poivre, huile, eau.
+    soon : list of str
+        Ce qui est à consommer vite (aussi présent dans ``pantry``).
 
     Returns
     -------
     list of dict
-        ``{"recipe", "matched", "missing", "coverage"}`` pour chaque recette
-        utilisant au moins un ingrédient disponible : d'abord celles où il
-        manque le moins, puis celles qui en utilisent le plus.
+        ``{"recipe", "matched", "missing", "coverage", "use_soon"}`` pour
+        chaque recette utilisant au moins un ingrédient disponible : d'abord
+        celles où il manque le moins, puis celles qui en utilisent le plus.
+        Un ingrédient à consommer vite compense deux ingrédients manquants.
     """
     pantry_tokens = [t for t in (ingredient_tokens(p) for p in pantry) if t]
     if not pantry_tokens:
         return []
+    soon_tokens = [(name, [t]) for name in soon if (t := ingredient_tokens(name))]
     results = []
     for recipe in recipes:
-        matched, missing = [], []
+        matched, missing, urgent = [], [], []
         for ing in as_list(recipe.get("ingredients")):
             if not isinstance(ing, dict):
                 continue
@@ -329,6 +333,7 @@ def rank_by_pantry(
             if not tokens or (assume_staples and _is_staple(tokens)):
                 continue
             (matched if _pantry_has(tokens, pantry_tokens) else missing).append(name)
+            urgent += [n for n, t in soon_tokens if n not in urgent and _pantry_has(tokens, t)]
         if not matched:
             continue
         results.append({
@@ -336,6 +341,7 @@ def rank_by_pantry(
             "matched": matched,
             "missing": missing,
             "coverage": len(matched) / (len(matched) + len(missing)),
+            "use_soon": urgent,
         })
-    results.sort(key=lambda r: (len(r["missing"]), -len(r["matched"])))
+    results.sort(key=lambda r: (len(r["missing"]) - 2 * len(r["use_soon"]), len(r["missing"]), -len(r["matched"])))
     return results

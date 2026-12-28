@@ -301,8 +301,13 @@ class RecipeRepository(private val context: Context) {
     suspend fun generateImage(id: String): Recipe = api().generateImage(id)
 
     // Frigo
-    suspend fun whatToCook(ingredients: List<String>, assumeStaples: Boolean): List<PantryMatch> =
-        api().whatToCook(PantryRequest(ingredients, assumeStaples))
+    suspend fun getPantry(): List<PantryItem> = api().getPantry()
+    suspend fun addPantry(names: List<String>): List<PantryItem> = api().addPantry(PantryAdd(names))
+    suspend fun setPantryUseSoon(id: String, soon: Boolean) { api().updatePantry(id, mapOf("use_soon" to soon)) }
+    suspend fun deletePantry(id: String) = api().deletePantry(id)
+    suspend fun clearPantry() = api().clearPantry()
+    suspend fun whatToCook(assumeStaples: Boolean): List<PantryMatch> =
+        api().whatToCook(PantryRequest(assume_staples = assumeStaples))
 
     // Carnets
     suspend fun getCollections(recipeId: String? = null): List<RecipeCollection> = api().getCollections(recipeId)

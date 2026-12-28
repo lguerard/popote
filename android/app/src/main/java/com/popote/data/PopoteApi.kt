@@ -100,6 +100,21 @@ interface PopoteApi {
     suspend fun reextract(@Path("id") id: String, @Query("replace_image") replaceImage: Boolean): Recipe
 
     // Frigo
+    @GET("api/pantry")
+    suspend fun getPantry(): List<PantryItem>
+
+    @POST("api/pantry")
+    suspend fun addPantry(@Body body: PantryAdd): List<PantryItem>
+
+    @PATCH("api/pantry/{id}")
+    suspend fun updatePantry(@Path("id") id: String, @Body body: Map<String, Boolean>): PantryItem
+
+    @DELETE("api/pantry/{id}")
+    suspend fun deletePantry(@Path("id") id: String)
+
+    @DELETE("api/pantry")
+    suspend fun clearPantry()
+
     @POST("api/recipes/what-to-cook")
     suspend fun whatToCook(@Body body: PantryRequest): List<PantryMatch>
 

@@ -14,6 +14,7 @@ from ..schemas.recipe import (
     CookedIn, CookLogOut, NutritionOut, PantryMatch, PantryRequest, RecipeCreate,
     RecipeOut, RecipeUpdate,
 )
+from ..services.pantry import list_pantry
 from ..services import (
     achievement_service, grocery, image_service, nutrition_auto, sharing, translation_service,
 )
@@ -232,6 +233,9 @@ async def what_to_cook(
     user: User = Depends(current_user),
 ):
     """« Qu'est-ce que je cuisine ? » : ses recettes classées selon le frigo."""
+    pantry = await list_pantry(db, user.id)
+    ingredients = req.ingredients or [p.name for p in pantry]
+    given = {i.lower() for i in ingredients}
     rows = (await db.execute(
         select(Recipe)
         .where(Recipe.owner_id == user.id, Recipe.status == ExtractionStatus.done)
@@ -239,15 +243,16 @@ async def what_to_cook(
     by_id = {str(r.id): r for r in rows}
     ranked = grocery.rank_by_pantry(
         [{"id": str(r.id), "ingredients": r.ingredients or []} for r in rows],
-        req.ingredients,
+        ingredients,
         assume_staples=req.assume_staples,
+        soon=[p.name for p in pantry if p.use_soon and p.name.lower() in given],
     )
     if req.max_missing is not None:
         ranked = [r for r in ranked if len(r["missing"]) <= req.max_missing]
     return [
         PantryMatch(
             recipe=recipe_out(by_id[r["recipe"]["id"]], user),
-            matched=r["matched"], missing=r["missing"], coverage=r["coverage"],
+            matched=r["matched"], missing=r["missing"], coverage=r["coverage"], use_soon=r["use_soon"],
         )
         for r in ranked[:60]
     ]

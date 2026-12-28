@@ -15,6 +15,7 @@ from .api.collections import router as collections_router
 from .api.public import router as public_router
 from .api.extract import router as extract_router, sweep_stuck_extractions
 from .api.shopping import router as shopping_router
+from .api.pantry import router as pantry_router
 from .api.meal_plan import router as meal_plan_router
 from .api.achievements import router as achievements_router
 from .api.sharing import router as sharing_router
@@ -121,6 +122,7 @@ app.include_router(passkeys_router, prefix="/api")
 app.include_router(recipes_router, prefix="/api")
 app.include_router(extract_router, prefix="/api")
 app.include_router(shopping_router, prefix="/api")
+app.include_router(pantry_router, prefix="/api")
 app.include_router(meal_plan_router, prefix="/api")
 app.include_router(achievements_router, prefix="/api")
 app.include_router(collections_router, prefix="/api")

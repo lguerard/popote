@@ -159,6 +159,8 @@ private val INTERFACE = mapOf(
     "Midi" to "Noon",
     "Goûter" to "Snack",
     "Soir" to "Tonight",
+    "Touchez un ingrédient pour le marquer « à consommer vite » ⏳ : les recettes qui l'utilisent passent devant." to "Tap an ingredient to mark it “use soon” ⏳: recipes using it come first.",
+    "Utilise : {0}" to "Uses up: {0}",
     "Quitter le mode cuisine" to "Leave cooking mode",
     "{0} portion{1} · " to "{0} serving{1} · ",
     "écran toujours allumé" to "screen always on",
