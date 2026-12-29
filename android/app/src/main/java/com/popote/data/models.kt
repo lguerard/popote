@@ -234,7 +234,7 @@ data class Step(
     val section: String? = null,
 )
 
-data class ExtractionRequest(val input: String)
+data class ExtractionRequest(val input: String, val generate_image: Boolean = false)
 
 data class ExtractionResponse(
     val recipe_id: String,

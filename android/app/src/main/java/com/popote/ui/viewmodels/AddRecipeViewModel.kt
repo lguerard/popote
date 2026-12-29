@@ -85,13 +85,13 @@ class AddRecipeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun submit(input: String) {
+    fun submit(input: String, generateImage: Boolean = false) {
         val text = input.trim()
         // Lien qui n'a rien donné : on peut toujours coller la légende ou le texte.
         val isLink = text.contains("://") || Regex("""^\S+\.[a-z]{2,}/\S*$""", RegexOption.IGNORE_CASE).matches(text)
         startExtraction(
             failureHint = if (isLink) tr("Astuce : copiez la légende du post (ou le texte de la recette) et collez-la ici.") else null,
-        ) { repo.extract(text) }
+        ) { repo.extract(text, generateImage) }
     }
 
     /** Photo choisie dans la galerie ou prise à l'instant. */

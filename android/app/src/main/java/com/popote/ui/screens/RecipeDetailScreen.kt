@@ -399,6 +399,7 @@ fun RecipeDetailScreen(
                 onStartCooking = { cookingMode = true },
                 onAskAssistant = { recipe?.let { onAskAssistant(it, null) } },
                 onIngredientClick = { askIngredient = it },
+                onGenerateImage = vm::generateImage,
                 history = history,
                 onRate = vm::setRating,
                 onToggleCookAgain = vm::toggleCookAgain,
@@ -706,6 +707,7 @@ private fun RecipeContent(
     onStartCooking: () -> Unit,
     onAskAssistant: () -> Unit = {},
     onIngredientClick: (Ingredient) -> Unit = {},
+    onGenerateImage: () -> Unit = {},
     // Non null : la fiche vient du téléphone, le serveur ne répond pas.
     onRetry: (() -> Unit)? = null,
     history: List<CookLog>,
@@ -830,6 +832,17 @@ private fun RecipeContent(
                             modifier = Modifier.padding(6.dp).size(18.dp),
                         )
                     }
+                }
+            }
+        } else if (!recipe.thumbnail_generating) {
+            item {
+                FilledTonalButton(
+                    onClick = onGenerateImage,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    Icon(Icons.Default.AutoAwesome, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(tr("Générer une image (IA)"))
                 }
             }
         }

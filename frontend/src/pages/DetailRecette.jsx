@@ -3,7 +3,7 @@ import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   getRecipe, deleteRecipe, toggleFavorite, updateRecipe, analyzeNutrition, patchRecipe,
-  reextractRecipe, shareRecipe, unshareRecipe, restoreThumbnail, deleteThumbnail,
+  reextractRecipe, shareRecipe, unshareRecipe, generateThumbnail, restoreThumbnail, deleteThumbnail,
 } from '../api'
 import StepTimer, { parseStepTime } from '../components/Timer'
 import Etoiles from '../components/Etoiles'
@@ -61,7 +61,7 @@ export default function DetailRecette() {
     // chose pour une traduction lancée en arrière-plan par le serveur.
     // Idem pour les valeurs nutritionnelles estimées automatiquement.
     refetchInterval: (query) => (
-      query.state.data?.reextracting ? 2000
+      query.state.data?.reextracting || query.state.data?.thumbnail_generating ? 2000
         : query.state.data?.translation_pending ? DELAI_RELECTURE_TRADUCTION
           : query.state.data?.nutrition_pending ? DELAI_RELECTURE_NUTRITION : false
     ),
@@ -82,6 +82,7 @@ export default function DetailRecette() {
   })
   const shareMut = useMutation({ mutationFn: () => shareRecipe(id), onSuccess: setRecipe })
   const unshareMut = useMutation({ mutationFn: () => unshareRecipe(id), onSuccess: setRecipe })
+  const generateThumbMut = useMutation({ mutationFn: () => generateThumbnail(id), onSuccess: setRecipe })
   const restoreThumbMut = useMutation({ mutationFn: () => restoreThumbnail(id), onSuccess: setRecipe })
   const deleteThumbMut = useMutation({
     mutationFn: () => deleteThumbnail(id),
@@ -212,6 +213,15 @@ export default function DetailRecette() {
       {!recipe.reextracting && recipe.error_msg && (
         <div className="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm">{recipe.error_msg}</div>
       )}
+      {recipe.thumbnail_generating && (
+        <div className="mb-4 bg-blue-50 border border-blue-200 text-blue-800 px-4 py-3 rounded-xl text-sm flex items-center gap-3">
+          <span className="w-4 h-4 border-2 border-blue-200 border-t-blue-600 rounded-full animate-spin flex-shrink-0" />
+          <span>{t('modifier.generating')} — {t('modifier.generateHint')}</span>
+        </div>
+      )}
+      {!recipe.thumbnail_generating && recipe.thumbnail_error && (
+        <div className="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm">{recipe.thumbnail_error}</div>
+      )}
 
       {/* Source — mis en avant */}
       {recipe.source_url && (
@@ -263,7 +273,7 @@ export default function DetailRecette() {
       )}
 
       {/* Thumbnail */}
-      {recipe.thumbnail_url && (
+      {recipe.thumbnail_url ? (
         <div className="mb-6">
           <button
             type="button"
@@ -288,11 +298,19 @@ export default function DetailRecette() {
             />
           )}
           <div className="mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => generateThumbMut.mutate()}
+              disabled={generateThumbMut.isPending || restoreThumbMut.isPending || deleteThumbMut.isPending || recipe.thumbnail_generating}
+              className="px-3 py-1.5 text-xs font-medium bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors disabled:opacity-50"
+            >
+              {recipe.thumbnail_generating || generateThumbMut.isPending ? t('modifier.generating') : t('modifier.generateAi')}
+            </button>
             {recipe.original_thumbnail_url && (
               <button
                 type="button"
                 onClick={() => restoreThumbMut.mutate()}
-                disabled={restoreThumbMut.isPending || deleteThumbMut.isPending || recipe.thumbnail_generating}
+                disabled={restoreThumbMut.isPending || deleteThumbMut.isPending || generateThumbMut.isPending || recipe.thumbnail_generating}
                 className="px-3 py-1.5 text-xs font-medium bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors disabled:opacity-50"
               >
                 {restoreThumbMut.isPending ? t('modifier.restoring') : t('modifier.restoreOriginal')}
@@ -301,12 +319,23 @@ export default function DetailRecette() {
             <button
               type="button"
               onClick={() => deleteThumbMut.mutate()}
-              disabled={deleteThumbMut.isPending || restoreThumbMut.isPending || recipe.thumbnail_generating}
+              disabled={deleteThumbMut.isPending || restoreThumbMut.isPending || generateThumbMut.isPending || recipe.thumbnail_generating}
               className="px-3 py-1.5 text-xs font-medium bg-red-50 hover:bg-red-100 text-red-700 rounded-lg transition-colors disabled:opacity-50"
             >
               {deleteThumbMut.isPending ? t('modifier.deletingImage') : t('modifier.deleteImage')}
             </button>
           </div>
+        </div>
+      ) : (
+        <div className="mb-6">
+          <button
+            type="button"
+            onClick={() => generateThumbMut.mutate()}
+            disabled={generateThumbMut.isPending || recipe.thumbnail_generating}
+            className="px-4 py-2.5 text-sm font-medium bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 rounded-xl transition-colors disabled:opacity-50"
+          >
+            {recipe.thumbnail_generating || generateThumbMut.isPending ? t('modifier.generating') : t('modifier.generateAi')}
+          </button>
         </div>
       )}
 

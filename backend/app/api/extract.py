@@ -54,7 +54,9 @@ async def submit_extraction(
     await db.commit()
     await db.refresh(recipe)
 
-    background_tasks.add_task(_run_extraction, recipe.id, req.input, user.language)
+    background_tasks.add_task(
+        _run_extraction, recipe.id, req.input, user.language, generate_image=req.generate_image,
+    )
 
     return ExtractionResponse(
         recipe_id=recipe.id,
@@ -209,7 +211,9 @@ async def _record_achievement(db: AsyncSession, source_type) -> None:
         logger.warning("Succès non mis à jour après l'ajout d'une recette", exc_info=True)
 
 
-async def _run_extraction(recipe_id: UUID, input_text: str, target_lang: str = "fr"):
+async def _run_extraction(
+    recipe_id: UUID, input_text: str, target_lang: str = "fr", *, generate_image: bool = False,
+):
     """target_lang : langue du compte (users.language), celle dans laquelle
     l'IA rédige la recette."""
     from ..database import AsyncSessionLocal
@@ -274,6 +278,12 @@ async def _run_extraction(recipe_id: UUID, input_text: str, target_lang: str = "
             await _record_achievement(db, recipe.source_type or "manual")
             await sharing.auto_share(db, recipe)
             nutrition_auto.schedule(recipe.id)
+            if generate_image and not recipe.thumbnail_url:
+                from .recipes import _run_thumbnail_generation
+                recipe.thumbnail_generating = True
+                recipe.thumbnail_error = None
+                await db.commit()
+                asyncio.create_task(_run_thumbnail_generation(recipe.id))
 
 
 # Au-delà, le texte lu sur une photo est plus qu'un nom de plat ou un menu.
