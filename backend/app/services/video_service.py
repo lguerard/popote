@@ -292,6 +292,97 @@ def _ocr_video_text(url: str) -> str:
     return merge_ocr_lines(texts)
 
 
+_DISH_FRAME_MAX_DURATION_SECONDS = 900
+_DISH_FRAME_MIN_BYTES = 2048
+
+
+def _dish_frame_timestamps(duration: float | None, max_frames: int = 5) -> list[float]:
+    """Instants (secondes) à échantillonner pour apercevoir le plat fini."""
+    if not duration or duration <= 0 or max_frames <= 0:
+        return []
+    if duration < 5:
+        start = 0.2
+        end = max(start, duration - 0.1)
+        if max_frames == 1 or end == start:
+            return [round(start, 2)]
+        step = (end - start) / (max_frames - 1)
+        raw = [round(start + i * step, 2) for i in range(max_frames)]
+    else:
+        ratios = (0.04, 0.78, 0.86, 0.92, 0.96)[:max_frames]
+        lo = 0.5
+        hi = max(lo, duration - 0.3)
+        raw = [round(min(hi, max(lo, duration * r)), 2) for r in ratios]
+    deduped: list[float] = []
+    for ts in raw:
+        if ts not in deduped:
+            deduped.append(ts)
+    return deduped
+
+
+def extract_dish_frames(url: str, max_frames: int = 5) -> list[bytes]:
+    """Extrait quelques images JPEG (accroche + fin) d'une vidéo de recette."""
+    try:
+        info = _fetch_info(url)
+        duration = info.get("duration") or 0
+        if duration and duration > _DISH_FRAME_MAX_DURATION_SECONDS:
+            logger.info("Vidéo %s trop longue (%ss) pour extraire des frames du plat", url, duration)
+            return []
+        timestamps = _dish_frame_timestamps(duration, max_frames=max_frames)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            opts = {
+                **_ydl_base(),
+                "format": "bv*[height<=480][ext=mp4]/b[height<=480]/bv*[height<=720][ext=mp4]/b[height<=720]/bv*/b/worst",
+                "outtmpl": os.path.join(tmpdir, "video.%(ext)s"),
+            }
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                ydl.extract_info(url, download=True)
+            videos = [
+                os.path.join(tmpdir, f) for f in os.listdir(tmpdir)
+                if f.startswith("video.") and not f.endswith(".part")
+            ]
+            if not videos:
+                return []
+            video_path = videos[0]
+            frames_dir = os.path.join(tmpdir, "dish_frames")
+            os.makedirs(frames_dir)
+            if timestamps:
+                for i, ts in enumerate(timestamps):
+                    out_path = os.path.join(frames_dir, f"d{i:02d}.jpg")
+                    subprocess.run(
+                        [
+                            "ffmpeg", "-loglevel", "error",
+                            "-ss", f"{ts:.2f}", "-i", video_path,
+                            "-frames:v", "1",
+                            "-vf", "scale='min(768,iw)':-2",
+                            "-q:v", "3", "-y", out_path,
+                        ],
+                        check=False, timeout=30,
+                    )
+            else:
+                subprocess.run(
+                    [
+                        "ffmpeg", "-loglevel", "error", "-i", video_path,
+                        "-vf", "fps=1/3,scale='min(768,iw)':-2",
+                        "-frames:v", str(max_frames),
+                        "-q:v", "3", "-y", os.path.join(frames_dir, "d%02d.jpg"),
+                    ],
+                    check=False, timeout=45,
+                )
+            results: list[bytes] = []
+            for name in sorted(os.listdir(frames_dir)):
+                path = os.path.join(frames_dir, name)
+                try:
+                    data = open(path, "rb").read()
+                except OSError:
+                    continue
+                if len(data) > _DISH_FRAME_MIN_BYTES:
+                    results.append(data)
+            return results
+    except Exception:
+        logger.warning("Extraction des frames du plat impossible pour %s", url, exc_info=True)
+        return []
+
+
 def _ydl_base() -> dict:
     """Options yt-dlp communes : quelques nouvelles tentatives sur les
     erreurs réseau, et les cookies d'un compte s'ils sont fournis (Instagram

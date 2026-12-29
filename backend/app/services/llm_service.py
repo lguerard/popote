@@ -845,9 +845,13 @@ async def ensure_model_available():
 # Description visuelle du plat, pour la génération d'image
 # ---------------------------------------------------------------------------
 
-IMAGE_DESCRIPTION_PROMPT = """You write prompts for an image model that makes painted French cookbook food illustrations.
-From the recipe below (often written in French), describe in English what the FINISHED dish looks like when it is served: the food itself, its colors and textures, what it is served in (plate, bowl, glass, jar, pan…), and one or two visible garnishes.
-Rules: centered clean composition of the finished dish alone (no raw ingredients that were cooked or blended away), no people, no hands, no text, no brands. One sentence, at most 28 words. Reply with the sentence only."""
+IMAGE_DESCRIPTION_PROMPT = """You write the concrete visual subject for a food illustrator.
+From the recipe below (often in French), write ONE short English sentence (14 to 24 words) describing ONLY the physical appearance of the FINISHED cooked dish as served: shape, colors, textures, sauce or glaze, browning/cooking marks, and serving vessel (plate, bowl, ramekin, baking dish, glass…).
+Strict rules:
+- NEVER invent, add, or assume any ingredient, garnish, herb, nut, whipped cream, sauce, or topping that is NOT explicitly in the recipe's ingredients list. If the dish is plain, keep it plain.
+- NEVER rely on opaque French or substitute dish names alone: describe what it physically looks like (e.g. "round golden-brown scored king oyster mushroom medallions" instead of "vegan scallops", or "bubbling melted golden cheddar sauce over toasted bread and ham in a baking dish with a fried egg" instead of just "Welsh").
+- Do NOT mention raw ingredients cooked or blended away, people, hands, text, brands, or art/illustration style words.
+Reply with the sentence only."""
 
 DISH_INSPECTION_SCHEMA = {
     "type": "object",
@@ -859,13 +863,13 @@ DISH_INSPECTION_SCHEMA = {
     "required": ["shows_dish", "clean_composition", "description"],
 }
 
-DISH_INSPECTION_PROMPT = """You inspect a recipe thumbnail and write a prompt for a painted French cookbook food illustration.
+DISH_INSPECTION_PROMPT = """You inspect a recipe thumbnail and write the concrete visual subject for a food illustrator.
 Look at the attached image AND the recipe below, then reply with JSON only matching this schema:
 {"shows_dish": boolean, "clean_composition": boolean, "description": string}
 Rules:
 - shows_dish: true ONLY if the image clearly shows the FINISHED cooked or plated dish matching this recipe. Return false if the image mainly shows a person or face, hands preparing raw ingredients, a text or title card, logo, packaging, empty kitchen, or unrelated video frame.
 - clean_composition: true ONLY if shows_dish is true AND the finished dish is cleanly centered as the main subject with NO people, NO hands, NO text/subtitles/watermarks, NO split-screen, and minimal background clutter.
-- description: One crisp English sentence (at most 28 words) describing ONLY the finished dish to paint (food, colors, textures, plate/bowl/glass, 1-2 garnishes; no people, no hands, no text). If shows_dish is true, faithfully describe the real dish seen in the photo (ignoring hands, text, or clutter); if shows_dish is false, describe the finished dish cleanly from the recipe."""
+- description: One short English sentence (14 to 24 words) describing ONLY the concrete physical appearance of the finished dish (shape, colors, textures, sauce/glaze, cooking marks, serving vessel). NEVER invent any ingredient, garnish, herb, nut, cream, or topping absent from the recipe. NEVER rely on opaque French/substitute names alone — describe what it visibly looks like. No people, no hands, no text, no art style words. If shows_dish is true, faithfully describe the real dish seen in the photo (ignoring hands, text, or clutter); if shows_dish is false, describe the finished dish strictly from the recipe."""
 
 
 @dataclass(frozen=True)
@@ -892,31 +896,108 @@ def parse_dish_inspection(raw: str) -> DishImageInspection:
         description=description,
     )
 
+
+VIDEO_FRAME_PICK_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "best_index": {"type": "integer"},
+        "clean_composition": {"type": "boolean"},
+        "description": {"type": "string"},
+    },
+    "required": ["best_index", "clean_composition", "description"],
+}
+
+VIDEO_FRAME_PICK_PROMPT = """You inspect numbered frames extracted from a cooking video to find the best view of the FINISHED dish matching the recipe below.
+Reply with JSON only matching this schema:
+{"best_index": integer, "clean_composition": boolean, "description": string}
+Rules:
+- best_index: 1-based index (1 to N) of the single frame that most clearly shows the FINISHED cooked or plated dish matching this recipe. Return 0 if NO frame clearly shows the finished dish (e.g. only faces, raw prep, text cards, or blurry transitions).
+- clean_composition: true ONLY if best_index > 0 AND the finished dish is cleanly visible as the main subject with NO face/person dominating, NO large text covering the dish, and NO split-screen.
+- description: One short English sentence (14 to 24 words) describing ONLY the concrete physical appearance of the finished dish (shape, colors, textures, sauce/glaze, cooking marks, serving vessel). NEVER invent any ingredient, garnish, herb, nut, cream, or topping absent from the recipe. NEVER rely on opaque French/substitute names alone. No people, no hands, no text, no art style words. If best_index > 0, describe the real finished dish seen in that frame; if 0, describe the finished dish strictly from the recipe."""
+
+
+@dataclass(frozen=True)
+class VideoFramePick:
+    frame_index: int | None
+    clean_composition: bool
+    description: str
+
+
+def parse_video_frame_pick(raw: str, frame_count: int) -> VideoFramePick:
+    text = (raw or "").strip()
+    match = re.search(r"\{.*\}", text, flags=re.S)
+    if not match:
+        raise ValueError("Réponse JSON de sélection de frame vidéo illisible")
+    data = json.loads(match.group(0))
+    if not isinstance(data, dict):
+        raise ValueError("Réponse de sélection de frame vidéo invalide")
+    raw_idx = data.get("best_index")
+    if isinstance(raw_idx, bool) or not isinstance(raw_idx, int) or raw_idx < 1 or raw_idx > frame_count:
+        frame_index = None
+    else:
+        frame_index = raw_idx - 1
+    clean_composition = (frame_index is not None) and bool(data.get("clean_composition"))
+    description = clean_image_description(str(data.get("description") or ""))
+    return VideoFramePick(
+        frame_index=frame_index,
+        clean_composition=clean_composition,
+        description=description,
+    )
+
+
 _IMAGE_DESCRIPTION_TIMEOUT_SECONDS = 90
+_MAX_DESCRIPTION_STEPS_CHARS = 1200
+
+
+def _format_ingredient_for_image(item) -> str:
+    if isinstance(item, str):
+        return item.strip()
+    if not isinstance(item, dict):
+        return ""
+    name = str(item.get("name") or "").strip()
+    if not name:
+        return ""
+    section = str(item.get("section") or "").strip()
+    qty = str(item.get("quantity") or "").strip()
+    unit = str(item.get("unit") or "").strip()
+    notes = str(item.get("notes") or "").strip()
+    body = " ".join(part for part in (qty, unit, name) if part)
+    if notes:
+        body = f"{body} ({notes})"
+    if section:
+        body = f"[{section}] {body}"
+    return body
 
 
 def image_description_input(
     title: str, description: str | None, category: str | None,
     ingredients: list | None, steps: list | None,
 ) -> str:
-    """Ce que le LLM voit de la recette : les dernières étapes disent souvent
-    comment le plat est dressé (verrines, parsemer de…)."""
-    names = [
-        str(i.get("name")).strip() for i in recipe_parsing.as_list(ingredients)
-        if isinstance(i, dict) and i.get("name")
-    ][:15]
+    """Ce que le LLM voit de la recette : ingrédients détaillés (section,
+    quantités, notes) et étapes clés (préparation, cuisson et dressage)."""
+    formatted_ingredients = [
+        line for line in (_format_ingredient_for_image(i) for i in recipe_parsing.as_list(ingredients))
+        if line
+    ][:20]
     texts = [
-        str(s.get("text") if isinstance(s, dict) else s).strip() for s in recipe_parsing.as_list(steps)
+        str(s.get("text") if isinstance(s, dict) else s).strip()
+        for s in recipe_parsing.as_list(steps)
+        if str(s.get("text") if isinstance(s, dict) else s).strip()
     ]
     parts = [f"Titre : {title}"]
     if category:
         parts.append(f"Catégorie : {category}")
     if description:
         parts.append(f"Description : {str(description)[:300]}")
-    if names:
-        parts.append("Ingrédients : " + ", ".join(names))
+    if formatted_ingredients:
+        parts.append("Ingrédients : " + ", ".join(formatted_ingredients))
     if texts:
-        parts.append("Dernières étapes : " + " ".join(texts[-3:])[:600])
+        joined = " ".join(texts)
+        if len(joined) > _MAX_DESCRIPTION_STEPS_CHARS:
+            head_budget = _MAX_DESCRIPTION_STEPS_CHARS // 2 - 3
+            tail_budget = _MAX_DESCRIPTION_STEPS_CHARS - head_budget - 5
+            joined = f"{joined[:head_budget].rstrip()} ... {joined[-tail_budget:].lstrip()}"
+        parts.append("Étapes : " + joined)
     return "\n".join(parts)
 
 
@@ -926,8 +1007,8 @@ def clean_image_description(text: str) -> str:
     text = re.sub(r"^(?:here is|prompt|description)\b[^:]*:\s*", "", text, flags=re.I)
     text = text.strip(" \"'“”`*")
     words = text.split()
-    if len(words) > 45:
-        text = " ".join(words[:45])
+    if len(words) > 32:
+        text = " ".join(words[:32])
     return text.rstrip(" ,;")
 
 
@@ -993,6 +1074,44 @@ async def inspect_dish_image(
             resp = await client.post(f"{settings.ollama_base_url}/api/chat", json=req)
         resp.raise_for_status()
         return parse_dish_inspection(resp.json()["message"]["content"])
+
+
+async def pick_best_video_dish_frame(
+    frames: list[bytes],
+    title: str, description: str | None, category: str | None,
+    ingredients: list | None, steps: list | None,
+) -> VideoFramePick:
+    """Choisit la frame vidéo (1..N) qui montre le mieux le plat fini."""
+    limited = frames[:6]
+    if not limited:
+        return VideoFramePick(frame_index=None, clean_composition=False, description="")
+    prepared_list = [prepare_image(frame, "image/jpeg", max_side=512) for frame in limited]
+    recipe = image_description_input(title, description, category, ingredients, steps)
+    prompt_text = f"Voici {len(prepared_list)} images numérotées de 1 à {len(prepared_list)} issues de la vidéo.\n\n{recipe}"
+
+    if settings.use_claude:
+        blocks = [claude_image_block(data, mime) for data, mime in prepared_list]
+        blocks.append({"type": "text", "text": prompt_text})
+        raw = await ask_claude(
+            blocks, system=VIDEO_FRAME_PICK_PROMPT, fast=True, max_tokens=NUM_PREDICT_DESCRIPTION,
+        )
+        return parse_video_frame_pick(raw, len(prepared_list))
+
+    b64_list = [base64.b64encode(data).decode("ascii") for data, _ in prepared_list]
+    async with httpx.AsyncClient(timeout=_IMAGE_DESCRIPTION_TIMEOUT_SECONDS) as client:
+        req = build_vision_request(
+            b64_list, prompt_text, system=VIDEO_FRAME_PICK_PROMPT,
+            num_predict=NUM_PREDICT_DESCRIPTION, format=VIDEO_FRAME_PICK_SCHEMA, temperature=0,
+        )
+        resp = await client.post(f"{settings.ollama_base_url}/api/chat", json=req)
+        if resp.status_code == 400:
+            req = build_vision_request(
+                b64_list, prompt_text, system=VIDEO_FRAME_PICK_PROMPT,
+                num_predict=NUM_PREDICT_DESCRIPTION, format="json", temperature=0,
+            )
+            resp = await client.post(f"{settings.ollama_base_url}/api/chat", json=req)
+        resp.raise_for_status()
+        return parse_video_frame_pick(resp.json()["message"]["content"], len(prepared_list))
 
 
 async def unload_ollama_model() -> None:
