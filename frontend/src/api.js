@@ -34,7 +34,7 @@ export const toggleFavorite = (id) => api.post(`/recipes/${id}/favorite`).then(r
 export const analyzeNutrition = (id) => api.post(`/recipes/${id}/nutrition`).then(r => r.data)
 export const uploadThumbnail = (id, file) => {
   const form = new FormData()
-  for (const f of files) form.append('file', f)
+  form.append('file', file)
   return api.post(`/recipes/${id}/thumbnail`, form, { headers: { 'Content-Type': 'multipart/form-data' } }).then(r => r.data)
 }
 export const generateThumbnail = (id) => api.post(`/recipes/${id}/thumbnail/generate`).then(r => r.data)
