@@ -99,6 +99,9 @@ interface PopoteApi {
     @POST("api/recipes/{id}/thumbnail/restore")
     suspend fun restoreImage(@Path("id") id: String): Recipe
 
+    @DELETE("api/recipes/{id}/thumbnail")
+    suspend fun deleteImage(@Path("id") id: String): Recipe
+
     @GET("api/recipes/thumbnails/status")
     suspend fun getBulkThumbnailStatus(): BulkThumbnailStatus
 

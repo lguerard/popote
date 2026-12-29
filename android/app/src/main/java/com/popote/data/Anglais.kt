@@ -614,6 +614,7 @@ private val INTERFACE = mapOf(
     "Langue non enregistrée : {0}" to "Language not saved: {0}",
     "Hors ligne : version enregistrée sur ce téléphone" to "Offline: showing the version saved on this phone",
     "Voir l'image en plein écran" to "View full image",
+    "Supprimer l'image" to "Delete image",
 )
 
 /** Succès : noms et descriptions écrits par le serveur (achievement_service.py). */

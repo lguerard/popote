@@ -178,6 +178,11 @@ class RecipeDetailViewModel(app: Application) : AndroidViewModel(app) {
         act(tr("Restauration impossible")) { setRecipe(repo.restoreImage(id)) }
     }
 
+    fun deleteImage() {
+        val id = _recipe.value?.id ?: return
+        act(tr("Suppression impossible")) { setRecipe(repo.deleteImage(id)) }
+    }
+
     /** Crée (si besoin) le lien public puis le transmet à la feuille de partage. */
     fun shareLink(onLink: (String) -> Unit) {
         val id = _recipe.value?.id ?: return

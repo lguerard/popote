@@ -39,6 +39,7 @@ export const uploadThumbnail = (id, file) => {
 }
 export const generateThumbnail = (id) => api.post(`/recipes/${id}/thumbnail/generate`).then(r => r.data)
 export const restoreThumbnail = (id) => api.post(`/recipes/${id}/thumbnail/restore`).then(r => r.data)
+export const deleteThumbnail = (id) => api.delete(`/recipes/${id}/thumbnail`).then(r => r.data)
 export const getBulkThumbnailStatus = () => api.get('/recipes/thumbnails/status').then(r => r.data)
 export const getImageModel = () => api.get('/image-model').then(r => r.data)
 export const setImageModel = (model) => api.put('/image-model', { model }).then(r => r.data)
