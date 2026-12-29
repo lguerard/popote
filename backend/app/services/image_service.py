@@ -153,16 +153,17 @@ _CATEGORY_EN = {
     "soupe": "soup",
 }
 
-# Version courante du style d'illustration img2img. L'incrémenter rend les
-# anciennes vignettes générées de nouveau éligibles à la réanalyse en lot.
-THUMBNAIL_STYLE_VERSION = 2
+# Version courante du style d'illustration (v3 : analyse vision du plat avant
+# de choisir img2img ou génération propre centrée sur le plat fini).
+# L'incrémenter rend les anciennes vignettes éligibles à la réanalyse en lot.
+THUMBNAIL_STYLE_VERSION = 3
 
 # Placé APRÈS la description du plat : le modèle ne lit que 77 tokens, ce
 # qui dépasse est ignoré. Le sujet d'abord, le style ensuite.
 _STYLE = (
+    "centered 3/4 view of the finished dish alone on a clean warm tabletop, "
     "warm hand-painted French cookbook gouache and watercolor food illustration, "
-    "visible painterly brushwork, delicate sepia ink contour, warm natural light, "
-    "matte editorial art"
+    "crisp appetizing detail, delicate sepia ink contour, soft natural light"
 )
 
 NEGATIVE_PROMPT = (
@@ -196,26 +197,51 @@ def build_prompt(
 async def generate_recipe_image(
     title: str, description: str | None, category: str | None,
     ingredients: list[dict] | None = None, steps: list | None = None,
-    *, source_image: bytes, strength: float | None = None,
+    *, source_image: bytes | None = None, strength: float | None = None,
 ) -> bytes:
-    """Demande une illustration img2img au service imagegen, basée sur la vraie photo.
+    """Demande une illustration propre du plat au service imagegen.
 
-    Lève si aucune photo source n'est fournie ou sur échec (délai géré par l'appelant).
+    Si une image source est fournie, le modèle de vision vérifie d'abord
+    qu'elle montre réellement le plat fini dans un cadrage propre. Dans ce
+    cas seulement, imagegen utilise img2img ; sinon (visage, texte, mains,
+    image encombrée, vision indisponible ou absence de photo), imagegen
+    génère une illustration propre centrée sur le plat (txt2img).
     """
-    if not source_image:
-        raise ValueError("Ajoutez d'abord une photo du plat pour générer une illustration basée dessus.")
-
     from . import llm_service
 
     visual = None
-    try:
-        visual = await llm_service.describe_dish_for_image(
-            title, description, category, ingredients, steps,
-        )
-    except Exception:
-        logger.warning("Description visuelle du plat indisponible, prompt de secours", exc_info=True)
+    use_img2img = False
+    mode = "txt2img-from-recipe"
+
+    if source_image:
+        try:
+            inspection = await llm_service.inspect_dish_image(
+                source_image, title, description, category, ingredients, steps,
+            )
+            visual = inspection.description or None
+            if inspection.shows_dish and inspection.clean_composition:
+                use_img2img = True
+                mode = "img2img"
+            elif inspection.shows_dish:
+                mode = "txt2img-from-photo-description"
+            else:
+                mode = "txt2img-from-recipe"
+        except Exception:
+            logger.warning(
+                "Inspection vision indisponible pour « %s », repli txt2img propre",
+                title, exc_info=True,
+            )
+
+    if not visual:
+        try:
+            visual = await llm_service.describe_dish_for_image(
+                title, description, category, ingredients, steps,
+            )
+        except Exception:
+            logger.warning("Description visuelle du plat indisponible, prompt de secours", exc_info=True)
+
     prompt = build_prompt(visual, title, category, ingredients)
-    logger.info("Génération d'image (img2img) pour « %s » : %s", title, prompt)
+    logger.info("Génération d'image (%s) pour « %s » : %s", mode, title, prompt)
 
     if settings.image_gen_free_gpu:
         try:
@@ -226,10 +252,11 @@ async def generate_recipe_image(
     payload: dict = {
         "prompt": prompt,
         "negative_prompt": NEGATIVE_PROMPT,
-        "image_base64": base64.b64encode(source_image).decode("ascii"),
     }
-    if strength is not None:
-        payload["strength"] = strength
+    if use_img2img and source_image:
+        payload["image_base64"] = base64.b64encode(source_image).decode("ascii")
+        if strength is not None:
+            payload["strength"] = strength
 
     # Aligné sur _THUMBNAIL_GENERATION_TIMEOUT_SECONDS côté appelant (recipes.py) :
     # laisser le temps au premier appel de télécharger le modèle.

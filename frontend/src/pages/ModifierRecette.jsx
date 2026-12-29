@@ -171,8 +171,7 @@ export default function ModifierRecette() {
             <button
               type="button"
               onClick={() => startMutation.mutate()}
-              disabled={!(form.thumbnail_url || form.original_thumbnail_url) || uploadMutation.isPending || isGenerating || startMutation.isPending || restoreMutation.isPending}
-              title={!(form.thumbnail_url || form.original_thumbnail_url) ? t('modifier.generateNeedsPhoto') : undefined}
+              disabled={uploadMutation.isPending || isGenerating || startMutation.isPending || restoreMutation.isPending}
               className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
             >
               {isGenerating || startMutation.isPending ? t('modifier.generating') : t('modifier.generateAi')}
@@ -186,11 +185,6 @@ export default function ModifierRecette() {
               >
                 {restoreMutation.isPending ? t('modifier.restoring') : t('modifier.restoreOriginal')}
               </button>
-            )}
-            {!(form.thumbnail_url || form.original_thumbnail_url) && (
-              <p className="text-xs text-gray-400 max-w-xs">
-                {t('modifier.generateNeedsPhoto')}
-              </p>
             )}
             {isGenerating && (
               <p className="text-xs text-gray-400 max-w-xs">

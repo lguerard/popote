@@ -321,7 +321,7 @@ fun RecipeDetailScreen(
                                 DropdownMenuItem(
                                     text = { Text(tr("Générer une image (IA)")) },
                                     leadingIcon = { Icon(Icons.Default.AutoAwesome, null) },
-                                    enabled = !r.thumbnail_generating && (!r.thumbnail_url.isNullOrBlank() || !r.original_thumbnail_url.isNullOrBlank()),
+                                    enabled = !r.thumbnail_generating,
                                     onClick = { menuOpen = false; vm.generateImage() },
                                 )
                                 if (!r.original_thumbnail_url.isNullOrBlank()) {

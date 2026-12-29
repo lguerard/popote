@@ -50,19 +50,20 @@ def test_image_description_input_uses_last_steps_for_plating():
     assert "Battre les œufs" not in text
 
 
-def test_generation_requires_source_image():
-    with pytest.raises(ValueError, match="photo du plat"):
-        asyncio.run(image_service.generate_recipe_image(
-            "Ratatouille", None, "plat", [], [], source_image=b"",
-        ))
+def test_parse_dish_inspection_handles_fences_and_enforces_clean_rule():
+    raw = '```json\n{"shows_dish": false, "clean_composition": true, "description": "A bowl of steaming ramen."}\n```'
+    insp = llm_service.parse_dish_inspection(raw)
+    assert insp.shows_dish is False
+    assert insp.clean_composition is False
+    assert insp.description == "A bowl of steaming ramen."
 
 
-def test_generation_frees_the_gpu_then_sends_the_llm_prompt_and_source_image(monkeypatch):
+def test_generation_without_source_image_uses_clean_txt2img(monkeypatch):
     calls = []
 
     async def fake_describe(*args):
         calls.append("describe")
-        return "A bowl of ratatouille topped with basil"
+        return "A rustic plate of ratatouille topped with basil"
 
     async def fake_unload():
         calls.append("unload")
@@ -70,9 +71,9 @@ def test_generation_frees_the_gpu_then_sends_the_llm_prompt_and_source_image(mon
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append("imagegen")
         body = json.loads(request.content)
-        assert body["prompt"].startswith("A bowl of ratatouille topped with basil. ")
-        assert body["negative_prompt"]
-        assert base64.b64decode(body["image_base64"]) == b"FAKE_JPEG"
+        assert body["prompt"].startswith("A rustic plate of ratatouille topped with basil. ")
+        assert "centered 3/4 view" in body["prompt"]
+        assert "image_base64" not in body
         return httpx.Response(200, content=b"PNG")
 
     real_client = httpx.AsyncClient
@@ -83,28 +84,101 @@ def test_generation_frees_the_gpu_then_sends_the_llm_prompt_and_source_image(mon
         lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw),
     )
     image = asyncio.run(image_service.generate_recipe_image(
-        "Ratatouille", None, "plat", [], [], source_image=b"FAKE_JPEG",
+        "Ratatouille", None, "plat", [], [], source_image=None,
     ))
     assert image == b"PNG"
     assert calls == ["describe", "unload", "imagegen"]
 
 
-def test_generation_falls_back_when_the_llm_is_down(monkeypatch):
+def test_generation_uses_img2img_only_for_clean_dish_photo(monkeypatch):
+    calls = []
+
+    async def fake_inspect(*args):
+        calls.append("inspect")
+        return llm_service.DishImageInspection(
+            shows_dish=True,
+            clean_composition=True,
+            description="A ceramic bowl of ratatouille topped with fresh basil",
+        )
+
+    async def fake_unload():
+        calls.append("unload")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append("imagegen")
+        body = json.loads(request.content)
+        assert body["prompt"].startswith("A ceramic bowl of ratatouille topped with fresh basil. ")
+        assert base64.b64decode(body["image_base64"]) == b"CLEAN_DISH_JPEG"
+        return httpx.Response(200, content=b"PNG")
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(llm_service, "inspect_dish_image", fake_inspect)
+    monkeypatch.setattr(llm_service, "unload_ollama_model", fake_unload)
+    monkeypatch.setattr(
+        image_service.httpx, "AsyncClient",
+        lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw),
+    )
+    image = asyncio.run(image_service.generate_recipe_image(
+        "Ratatouille", None, "plat", [], [], source_image=b"CLEAN_DISH_JPEG",
+    ))
+    assert image == b"PNG"
+    assert calls == ["inspect", "unload", "imagegen"]
+
+
+@pytest.mark.parametrize("shows_dish,desc", [
+    (True, "A bowl of creamy mushroom risotto with parmesan shavings"),
+    (False, "A golden quiche lorraine slice on a white ceramic plate"),
+])
+def test_generation_uses_clean_txt2img_for_messy_or_non_dish_photo(monkeypatch, shows_dish, desc):
+    async def fake_inspect(*args):
+        return llm_service.DishImageInspection(
+            shows_dish=shows_dish,
+            clean_composition=False,
+            description=desc,
+        )
+
+    async def fake_unload():
+        pass
+
+    payloads = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, content=b"PNG")
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(llm_service, "inspect_dish_image", fake_inspect)
+    monkeypatch.setattr(llm_service, "unload_ollama_model", fake_unload)
+    monkeypatch.setattr(
+        image_service.httpx, "AsyncClient",
+        lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw),
+    )
+    asyncio.run(image_service.generate_recipe_image(
+        "Plat", None, "plat", [], [], source_image=b"SELFIE_OR_CLUTTERED",
+    ))
+    assert len(payloads) == 1
+    assert "image_base64" not in payloads[0]
+    assert payloads[0]["prompt"].startswith(desc + ". ")
+
+
+def test_generation_falls_back_to_clean_txt2img_when_vision_and_llm_fail(monkeypatch):
+    async def failing_inspect(*args):
+        raise httpx.ConnectError("vision unavailable")
+
     async def failing_describe(*args):
         raise httpx.ConnectError("ollama down")
 
     async def fake_unload():
         pass
 
-    prompts = []
+    payloads = []
 
     def handler(request):
-        body = json.loads(request.content)
-        prompts.append(body["prompt"])
-        assert base64.b64decode(body["image_base64"]) == b"REAL_PHOTO"
+        payloads.append(json.loads(request.content))
         return httpx.Response(200, content=b"PNG")
 
     real_client = httpx.AsyncClient
+    monkeypatch.setattr(llm_service, "inspect_dish_image", failing_inspect)
     monkeypatch.setattr(llm_service, "describe_dish_for_image", failing_describe)
     monkeypatch.setattr(llm_service, "unload_ollama_model", fake_unload)
     monkeypatch.setattr(
@@ -112,9 +186,10 @@ def test_generation_falls_back_when_the_llm_is_down(monkeypatch):
         lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw),
     )
     asyncio.run(image_service.generate_recipe_image(
-        "Crêpes", None, "dessert", [{"name": "farine"}], source_image=b"REAL_PHOTO",
+        "Crêpes", None, "dessert", [{"name": "farine"}], source_image=b"UNVERIFIED_PHOTO",
     ))
-    assert prompts[0].startswith("Crêpes, a dessert with farine, served on a plate")
+    assert "image_base64" not in payloads[0]
+    assert payloads[0]["prompt"].startswith("Crêpes, a dessert with farine, served on a plate")
 
 
 def test_load_source_image_reads_local_and_persists_external(monkeypatch, tmp_path):
@@ -264,10 +339,16 @@ def test_thumbnail_generate_regenerate_restore_and_upload_api(monkeypatch, tmp_p
 
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            # 1. Refused without a real dish photo
+            # 1. Allowed without a photo (clean dish illustration from recipe)
             res = await client.post(f"/api/recipes/{r_no_photo_id}/thumbnail/generate")
-            assert res.status_code == 400
-            assert "photo" in res.json()["detail"].lower()
+            assert res.status_code == 202
+            rec_np = (await client.get(f"/api/recipes/{r_no_photo_id}")).json()
+            assert rec_np["thumbnail_url"] is not None
+            assert rec_np["original_thumbnail_url"] is None
+            assert rec_np["thumbnail_style_version"] == image_service.THUMBNAIL_STYLE_VERSION
+            assert seen_sources == [None]
+            seen_sources.clear()
+            gen_counter[0] = 0
 
             # 2. Restore refused when no original exists
             res = await client.post(f"/api/recipes/{r_photo_id}/thumbnail/restore")
@@ -327,7 +408,7 @@ def test_thumbnail_generate_regenerate_restore_and_upload_api(monkeypatch, tmp_p
     asyncio.run(run())
 
 
-def test_bulk_thumbnail_regenerate_skips_latest_version_and_no_photo(monkeypatch, tmp_path):
+def test_bulk_thumbnail_regenerate_skips_latest_version_and_includes_v2_and_no_photo(monkeypatch, tmp_path):
     pytest.importorskip("fastapi")
     pytest.importorskip("aiosqlite")
 
@@ -351,7 +432,7 @@ def test_bulk_thumbnail_regenerate_skips_latest_version_and_no_photo(monkeypatch
     monkeypatch.setattr(image_service.settings, "media_dir", str(tmp_path))
     generated_titles = []
 
-    async def fake_generate(title, description, category, ingredients=None, steps=None, *, source_image, strength=None):
+    async def fake_generate(title, description, category, ingredients=None, steps=None, *, source_image=None, strength=None):
         generated_titles.append(title)
         return f"BULK_PNG_{title}".encode()
 
@@ -390,13 +471,13 @@ def test_bulk_thumbnail_regenerate_skips_latest_version_and_no_photo(monkeypatch
                     thumbnail_url=plain_url,
                 ),
                 Recipe(
-                    id=r_old_id, owner_id=uid, title="Ancien style",
+                    id=r_old_id, owner_id=uid, title="Ancien style v2",
                     status=ExtractionStatus.done, ingredients=[], steps=[], tags=[],
                     thumbnail_url=old_gen_url, original_thumbnail_url=old_orig_url,
-                    thumbnail_style_version=1,
+                    thumbnail_style_version=2,
                 ),
                 Recipe(
-                    id=r_latest_id, owner_id=uid, title="Déjà à jour",
+                    id=r_latest_id, owner_id=uid, title="Déjà à jour v3",
                     status=ExtractionStatus.done, ingredients=[], steps=[], tags=[],
                     thumbnail_url=latest_gen_url, original_thumbnail_url=latest_orig_url,
                     thumbnail_style_version=image_service.THUMBNAIL_STYLE_VERSION,
@@ -420,37 +501,40 @@ def test_bulk_thumbnail_regenerate_skips_latest_version_and_no_photo(monkeypatch
 
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            # 1. Initial status
+            # 1. Initial status: raw photo + v2 + no-photo are all eligible for v3
             st = (await client.get("/api/recipes/thumbnails/status")).json()
             assert st == {
                 "style_version": image_service.THUMBNAIL_STYLE_VERSION,
-                "eligible": 2,
+                "eligible": 3,
                 "up_to_date": 1,
                 "without_photo": 1,
                 "generating": 0,
                 "queued": 0,
             }
 
-            # 2. Bulk regenerate skips latest & no-photo recipes
+            # 2. Bulk regenerate skips only v3 recipes
             res = await client.post("/api/recipes/thumbnails/regenerate-all")
             assert res.status_code == 202
-            assert res.json()["queued"] == 2
-            assert set(generated_titles) == {"Photo brute", "Ancien style"}
+            assert res.json()["queued"] == 3
+            assert set(generated_titles) == {"Photo brute", "Ancien style v2", "Sans photo"}
 
             rec_plain = (await client.get(f"/api/recipes/{r_plain_id}")).json()
             rec_old = (await client.get(f"/api/recipes/{r_old_id}")).json()
             rec_latest = (await client.get(f"/api/recipes/{r_latest_id}")).json()
+            rec_np = (await client.get(f"/api/recipes/{r_no_photo_id}")).json()
             assert rec_plain["thumbnail_style_version"] == image_service.THUMBNAIL_STYLE_VERSION
             assert rec_plain["original_thumbnail_url"] == plain_url
             assert rec_old["thumbnail_style_version"] == image_service.THUMBNAIL_STYLE_VERSION
             assert rec_old["original_thumbnail_url"] == old_orig_url
+            assert rec_np["thumbnail_style_version"] == image_service.THUMBNAIL_STYLE_VERSION
+            assert rec_np["original_thumbnail_url"] is None
             assert rec_latest["thumbnail_url"] == latest_gen_url
 
             # 3. Status after bulk run
             st2 = (await client.get("/api/recipes/thumbnails/status")).json()
             assert st2["eligible"] == 0
-            assert st2["up_to_date"] == 3
-            assert st2["without_photo"] == 1
+            assert st2["up_to_date"] == 4
+            assert st2["without_photo"] == 0
             assert st2["generating"] == 0
 
             # 4. Calling again does nothing
@@ -466,7 +550,7 @@ def test_bulk_thumbnail_regenerate_skips_latest_version_and_no_photo(monkeypatch
             assert rest.json()["thumbnail_style_version"] is None
             st3 = (await client.get("/api/recipes/thumbnails/status")).json()
             assert st3["eligible"] == 1
-            assert st3["up_to_date"] == 2
+            assert st3["up_to_date"] == 3
 
         await engine.dispose()
 

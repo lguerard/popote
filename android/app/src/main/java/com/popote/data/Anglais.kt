@@ -18,7 +18,7 @@ private val INTERFACE = mapOf(
     "Rien de prévu ce soir" to "Nothing planned tonight",
     "Toutes" to "All",
     "Illustrations des recettes" to "Recipe illustrations",
-    "Regénère les vignettes au style aquarelle à partir de la vraie photo de chaque plat, en ignorant celles déjà refaites avec la dernière version." to "Regenerate watercolor-style thumbnails from each dish's real photo, skipping those already redone with the latest version.",
+    "Analyse chaque photo pour ne garder que les vraies photos de plats propres et génère une illustration centrée sur le plat, en ignorant celles déjà refaites avec la dernière version." to "Inspects each photo to keep only clean dish photos and generates a centered dish illustration, skipping those already redone with the latest version.",
     "{0} à refaire · {1} à jour · {2} sans photo" to "{0} to redo · {1} up to date · {2} without photo",
     "Lancement…" to "Starting…",
     "Réanalyser les images" to "Re-analyze images",

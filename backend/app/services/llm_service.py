@@ -1,7 +1,9 @@
 import asyncio
+import base64
 import json
 import logging
 import re
+from dataclasses import dataclass
 from typing import Awaitable, Callable
 
 import httpx
@@ -845,7 +847,50 @@ async def ensure_model_available():
 
 IMAGE_DESCRIPTION_PROMPT = """You write prompts for an image model that makes painted French cookbook food illustrations.
 From the recipe below (often written in French), describe in English what the FINISHED dish looks like when it is served: the food itself, its colors and textures, what it is served in (plate, bowl, glass, jar, pan…), and one or two visible garnishes.
-Rules: only mention what is visible in the finished dish (no raw ingredients that were cooked or blended away), no people, no text, no brands. One sentence, at most 35 words. Reply with the sentence only."""
+Rules: centered clean composition of the finished dish alone (no raw ingredients that were cooked or blended away), no people, no hands, no text, no brands. One sentence, at most 28 words. Reply with the sentence only."""
+
+DISH_INSPECTION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "shows_dish": {"type": "boolean"},
+        "clean_composition": {"type": "boolean"},
+        "description": {"type": "string"},
+    },
+    "required": ["shows_dish", "clean_composition", "description"],
+}
+
+DISH_INSPECTION_PROMPT = """You inspect a recipe thumbnail and write a prompt for a painted French cookbook food illustration.
+Look at the attached image AND the recipe below, then reply with JSON only matching this schema:
+{"shows_dish": boolean, "clean_composition": boolean, "description": string}
+Rules:
+- shows_dish: true ONLY if the image clearly shows the FINISHED cooked or plated dish matching this recipe. Return false if the image mainly shows a person or face, hands preparing raw ingredients, a text or title card, logo, packaging, empty kitchen, or unrelated video frame.
+- clean_composition: true ONLY if shows_dish is true AND the finished dish is cleanly centered as the main subject with NO people, NO hands, NO text/subtitles/watermarks, NO split-screen, and minimal background clutter.
+- description: One crisp English sentence (at most 28 words) describing ONLY the finished dish to paint (food, colors, textures, plate/bowl/glass, 1-2 garnishes; no people, no hands, no text). If shows_dish is true, faithfully describe the real dish seen in the photo (ignoring hands, text, or clutter); if shows_dish is false, describe the finished dish cleanly from the recipe."""
+
+
+@dataclass(frozen=True)
+class DishImageInspection:
+    shows_dish: bool
+    clean_composition: bool
+    description: str
+
+
+def parse_dish_inspection(raw: str) -> DishImageInspection:
+    text = (raw or "").strip()
+    match = re.search(r"\{.*\}", text, flags=re.S)
+    if not match:
+        raise ValueError("Réponse JSON d'inspection d'image illisible")
+    data = json.loads(match.group(0))
+    if not isinstance(data, dict):
+        raise ValueError("Réponse d'inspection d'image invalide")
+    shows_dish = bool(data.get("shows_dish"))
+    clean_composition = shows_dish and bool(data.get("clean_composition"))
+    description = clean_image_description(str(data.get("description") or ""))
+    return DishImageInspection(
+        shows_dish=shows_dish,
+        clean_composition=clean_composition,
+        description=description,
+    )
 
 _IMAGE_DESCRIPTION_TIMEOUT_SECONDS = 90
 
@@ -916,6 +961,38 @@ async def describe_dish_for_image(
         resp = await client.post(f"{settings.ollama_base_url}/api/chat", json=build_description_request(recipe))
         resp.raise_for_status()
         return clean_image_description(resp.json()["message"]["content"])
+
+
+async def inspect_dish_image(
+    image_bytes: bytes,
+    title: str, description: str | None, category: str | None,
+    ingredients: list | None, steps: list | None,
+) -> DishImageInspection:
+    """Analyse la vignette existante pour vérifier qu'elle montre vraiment le plat fini et proprement."""
+    prepared, mime = prepare_image(image_bytes, "image/jpeg", max_side=768)
+    recipe = image_description_input(title, description, category, ingredients, steps)
+    if settings.use_claude:
+        raw = await ask_claude(
+            [claude_image_block(prepared, mime), {"type": "text", "text": recipe}],
+            system=DISH_INSPECTION_PROMPT, fast=True, max_tokens=NUM_PREDICT_DESCRIPTION,
+        )
+        return parse_dish_inspection(raw)
+
+    b64 = base64.b64encode(prepared).decode("ascii")
+    async with httpx.AsyncClient(timeout=_IMAGE_DESCRIPTION_TIMEOUT_SECONDS) as client:
+        req = build_vision_request(
+            b64, recipe, system=DISH_INSPECTION_PROMPT,
+            num_predict=NUM_PREDICT_DESCRIPTION, format=DISH_INSPECTION_SCHEMA, temperature=0,
+        )
+        resp = await client.post(f"{settings.ollama_base_url}/api/chat", json=req)
+        if resp.status_code == 400:
+            req = build_vision_request(
+                b64, recipe, system=DISH_INSPECTION_PROMPT,
+                num_predict=NUM_PREDICT_DESCRIPTION, format="json", temperature=0,
+            )
+            resp = await client.post(f"{settings.ollama_base_url}/api/chat", json=req)
+        resp.raise_for_status()
+        return parse_dish_inspection(resp.json()["message"]["content"])
 
 
 async def unload_ollama_model() -> None:

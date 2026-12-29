@@ -163,7 +163,7 @@ fun ThumbnailBatchSection(vm: ThumbnailBatchViewModel = viewModel()) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(tr("Illustrations des recettes"), style = MaterialTheme.typography.titleLarge)
         Text(
-            tr("Regénère les vignettes au style aquarelle à partir de la vraie photo de chaque plat, en ignorant celles déjà refaites avec la dernière version."),
+            tr("Analyse chaque photo pour ne garder que les vraies photos de plats propres et génère une illustration centrée sur le plat, en ignorant celles déjà refaites avec la dernière version."),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
