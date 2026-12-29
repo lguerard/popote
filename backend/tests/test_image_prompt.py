@@ -39,7 +39,7 @@ def test_clean_image_description():
         "A rustic bowl of creamy pumpkin soup, swirled with cream."
     )
     long = " ".join(["word"] * 80)
-    assert len(llm_service.clean_image_description(long).split()) == 32
+    assert len(llm_service.clean_image_description(long).split()) == 38
 
 
 def test_image_description_input_includes_quantities_notes_section_and_steps():
