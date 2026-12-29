@@ -18,7 +18,7 @@ private val INTERFACE = mapOf(
     "Rien de prévu ce soir" to "Nothing planned tonight",
     "Toutes" to "All",
     "Illustrations des recettes" to "Recipe illustrations",
-    "Analyse chaque photo pour ne garder que les vraies photos de plats propres et génère une illustration centrée sur le plat, en ignorant celles déjà refaites avec la dernière version." to "Inspects each photo to keep only clean dish photos and generates a centered dish illustration, skipping those already redone with the latest version.",
+    "Repeint chaque photo de plat en illustration fidèle, sans texte ni décor. Sans photo du plat, l’illustration est peinte d’après la recette. Celles déjà refaites avec la dernière version sont ignorées." to "Repaints each dish photo as a faithful illustration, without text or clutter. Without a photo of the dish, it is painted from the recipe. Those already redone with the latest version are skipped.",
     "{0} à refaire · {1} à jour · {2} sans photo" to "{0} to redo · {1} up to date · {2} without photo",
     "Lancement…" to "Starting…",
     "Réanalyser les images" to "Re-analyze images",

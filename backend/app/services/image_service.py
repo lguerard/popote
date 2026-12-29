@@ -154,11 +154,10 @@ _CATEGORY_EN = {
     "soupe": "soup",
 }
 
-# Version courante du style d'illustration (v4 : modèle SDXL 1.0 guidé, prompts
-# strictement fidèles à la recette, style gouache en tête et capture de frame
-# du plat fini dans les vidéos quand la couverture ne convient pas).
+# Version courante du style d'illustration (v5 : la photo du plat, même
+# encombrée, est repeinte sur consigne par FLUX.2 klein).
 # L'incrémenter rend les anciennes vignettes éligibles à la réanalyse en lot.
-THUMBNAIL_STYLE_VERSION = 4
+THUMBNAIL_STYLE_VERSION = 5
 
 # Style placé EN TÊTE pour rester dans les 77 tokens CLIP et empêcher le
 # biais photoréaliste du modèle de prendre le dessus sur l'illustration peinte.
@@ -200,6 +199,32 @@ def build_prompt(
     return f"{_STYLE_PREFIX} {subject}, served on a plate, {_STYLE_SUFFIX}"
 
 
+def _imagegen_error(resp: httpx.Response) -> str:
+    """Le message d'imagegen (modèle en téléchargement…), affiché tel quel dans l'appli."""
+    try:
+        detail = resp.json().get("detail")
+    except Exception:
+        detail = None
+    return detail if isinstance(detail, str) else f"Le service d'images a répondu {resp.status_code}."
+
+
+def build_edit_prompt(visual: str | None, title: str) -> str:
+    """Consigne pour un modèle qui repeint la photo (FLUX.2 klein).
+
+    La photo fait foi : la description ne sert qu'à dire au modèle où est le
+    plat, pour qu'il sache quoi garder et quoi effacer.
+    """
+    dish = _lowercase_leading_article((visual or title).strip().rstrip("."))
+    return (
+        "Repaint this photo as a French cookbook gouache and watercolor illustration, "
+        "with visible brushwork, delicate sepia ink outlines and rich colors true to the photo. "
+        "Keep exactly the same dish: same food, same shapes, colors, arrangement, portions and tableware. "
+        f"The dish is {dish}. Do not add any food or garnish. "
+        "Remove any text, logo, hands, people, cutlery, bottles and background objects. "
+        "Plain warm cream tabletop background, soft natural light."
+    )
+
+
 async def generate_recipe_image(
     title: str, description: str | None, category: str | None,
     ingredients: list[dict] | None = None, steps: list | None = None,
@@ -209,7 +234,9 @@ async def generate_recipe_image(
     """Demande une illustration propre du plat au service imagegen.
 
     1. Si une image source existe, le modèle de vision vérifie qu'elle montre
-       réellement le plat fini dans un cadrage propre (img2img).
+       réellement le plat fini. Cadrage propre : tous les modèles en partent
+       (image_base64). Encombré : seul un modèle qui édite sur consigne s'en
+       sert (reference_base64), les autres peignent depuis la description.
     2. Sinon, pour une recette vidéo avec URL, extrait quelques frames (début
        et fin) et laisse le modèle de vision choisir la meilleure vue du plat.
     3. En dernier recours, décrit le plat strictement à partir de la recette
@@ -220,6 +247,8 @@ async def generate_recipe_image(
     visual = None
     use_img2img = False
     img2img_source: bytes | None = None
+    # Photo du vrai plat, mais encombrée (texte, mains, décor).
+    reference: bytes | None = None
     mode = "txt2img-from-recipe"
 
     if source_image:
@@ -233,6 +262,7 @@ async def generate_recipe_image(
                 img2img_source = source_image
                 mode = "img2img"
             elif inspection.shows_dish:
+                reference = source_image
                 mode = "txt2img-from-photo-description"
             else:
                 mode = "txt2img-from-recipe"
@@ -242,6 +272,8 @@ async def generate_recipe_image(
                 title, exc_info=True,
             )
 
+    # Une couverture encombrée montre déjà le plat, mais une image plus nette
+    # peut se trouver dans la vidéo.
     if not use_img2img and source_type == "video" and source_url:
         frames: list[bytes] = []
         try:
@@ -262,6 +294,7 @@ async def generate_recipe_image(
                         use_img2img = True
                         mode = "img2img-from-video-frame"
                     else:
+                        reference = reference or frames[pick.frame_index]
                         mode = "txt2img-from-video-description"
                 elif not visual and pick.description:
                     visual = pick.description
@@ -291,6 +324,10 @@ async def generate_recipe_image(
         "prompt": prompt,
         "negative_prompt": NEGATIVE_PROMPT,
     }
+    if reference and not use_img2img:
+        payload["reference_base64"] = base64.b64encode(reference).decode("ascii")
+    if use_img2img or reference:
+        payload["edit_prompt"] = build_edit_prompt(visual, title)
     if use_img2img and img2img_source:
         payload["image_base64"] = base64.b64encode(img2img_source).decode("ascii")
         if strength is not None:
@@ -303,5 +340,6 @@ async def generate_recipe_image(
             f"{settings.imagegen_base_url}/generate",
             json=payload,
         )
-        resp.raise_for_status()
+        if resp.is_error:
+            raise RuntimeError(_imagegen_error(resp))
         return resp.content
