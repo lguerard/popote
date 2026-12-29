@@ -559,7 +559,7 @@ def test_thumbnail_generate_regenerate_restore_and_upload_api(monkeypatch, tmp_p
     seen_sources = []
     gen_counter = [0]
 
-    async def fake_generate(title, description, category, ingredients=None, steps=None, *, source_image, strength=None, source_url=None, source_type=None):
+    async def fake_generate(title, description, category, ingredients=None, steps=None, *, source_image, strength=None, source_url=None, source_type=None, model=None):
         seen_sources.append(source_image)
         gen_counter[0] += 1
         return f"GEN_PNG_{gen_counter[0]}".encode()
@@ -701,7 +701,7 @@ def test_bulk_thumbnail_regenerate_skips_latest_version_and_includes_v2_and_no_p
     monkeypatch.setattr(image_service.settings, "media_dir", str(tmp_path))
     generated_titles = []
 
-    async def fake_generate(title, description, category, ingredients=None, steps=None, *, source_image=None, strength=None, source_url=None, source_type=None):
+    async def fake_generate(title, description, category, ingredients=None, steps=None, *, source_image=None, strength=None, source_url=None, source_type=None, model=None):
         generated_titles.append(title)
         return f"BULK_PNG_{title}".encode()
 

@@ -66,6 +66,9 @@ brut, ou photo — accompagnée d'une application Android native.
   liste de courses à cocher depuis l'écran d'accueil
 - Appli Android : thème clair, sombre ou celui du téléphone ; couleurs Material You
   (fond d'écran, Android 12+), orange Popote ou une couleur au choix
+- **Illustrations** : la photo du plat est repeinte à l'aquarelle, sans texte ni
+  décor ; l'administrateur choisit le modèle d'images dans la page Sauvegarde ou
+  les réglages Android
 - **Sauvegarde** : toutes les recettes (images, notes, avis, historique,
   carnets) dans un .zip, restaurable sur ce serveur ou un autre (💾 sur le web,
   Paramètres sur Android)

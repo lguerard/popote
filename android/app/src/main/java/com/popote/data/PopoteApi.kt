@@ -105,6 +105,12 @@ interface PopoteApi {
     @POST("api/recipes/thumbnails/regenerate-all")
     suspend fun regenerateAllThumbnails(): BulkThumbnailStatus
 
+    @GET("api/image-model")
+    suspend fun getImageModel(): ImageModelStatus
+
+    @PUT("api/image-model")
+    suspend fun setImageModel(@Body body: ImageModelRequest): ImageModelStatus
+
     @POST("api/recipes/{id}/reextract")
     suspend fun reextract(@Path("id") id: String, @Query("replace_image") replaceImage: Boolean): Recipe
 

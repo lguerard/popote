@@ -1,11 +1,56 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { downloadBackup, getBulkThumbnailStatus, importBackup, regenerateAllThumbnails } from '../api'
+import { downloadBackup, getBulkThumbnailStatus, getImageModel, importBackup, regenerateAllThumbnails, setImageModel } from '../api'
 import { useAuth } from '../auth'
 
 // Nom proposé par le serveur (« popote-sauvegarde-2026-10-17.zip »).
 const nomFichier = (disposition) =>
   /filename="?([^";]+)"?/.exec(disposition || '')?.[1] || 'popote-sauvegarde.zip'
+
+// Modèle qui peint les illustrations, réservé à l'administrateur.
+function ModeleImages() {
+  const { t } = useAuth()
+  const qc = useQueryClient()
+  const { data } = useQuery({
+    queryKey: ['image-model'],
+    queryFn: getImageModel,
+    refetchInterval: (q) => (q.state.data?.downloading ? 10000 : false),
+  })
+  const mut = useMutation({
+    mutationFn: setImageModel,
+    onSuccess: (d) => {
+      qc.setQueryData(['image-model'], d)
+      qc.invalidateQueries({ queryKey: ['thumbnails-status'] })
+    },
+  })
+  if (!data?.can_change) return null
+  const details = (m) => [
+    m.name,
+    m.size_gb > 0 && t('illustrations.modelSize', { n: m.size_gb }),
+    m.recommended && t('illustrations.modelRecommended'),
+  ].filter(Boolean).join(' · ')
+
+  return (
+    <div className="space-y-1">
+      <label className="block text-sm font-medium text-gray-700">
+        {t('illustrations.model')}
+        <select
+          value={(mut.isPending ? mut.variables : data.model) || ''}
+          onChange={(e) => mut.mutate(e.target.value)}
+          disabled={mut.isPending}
+          className="mt-1 block w-full border border-gray-200 bg-white rounded-lg px-3 py-2 text-sm font-normal"
+        >
+          {!data.model && <option value="" />}
+          {data.options.map((m) => <option key={m.id} value={m.id}>{details(m)}</option>)}
+        </select>
+      </label>
+      <p className="text-xs text-gray-500">{t('illustrations.modelHelp')}</p>
+      {data.downloading && <p role="status" className="text-xs text-orange-700">{t('illustrations.modelDownloading')}</p>}
+      {!data.available && <p className="text-xs text-red-600">{t('illustrations.modelUnavailable')}</p>}
+      {mut.isError && <p className="text-xs text-red-600">{mut.error?.response?.data?.detail || t('illustrations.modelError')}</p>}
+    </div>
+  )
+}
 
 export default function Sauvegarde() {
   const { t } = useAuth()
@@ -96,6 +141,7 @@ export default function Sauvegarde() {
             })}
           </p>
         )}
+        <ModeleImages />
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"

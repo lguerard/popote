@@ -34,13 +34,9 @@ from pydantic import BaseModel
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("imagegen")
 
-MODEL_ID = os.environ.get("IMAGE_GEN_MODEL") or "black-forest-labs/FLUX.2-klein-4B"
+# Modèle du .env, utilisé quand Popote n'en a pas choisi un dans ses réglages.
+DEFAULT_MODEL = os.environ.get("IMAGE_GEN_MODEL") or "black-forest-labs/FLUX.2-klein-4B"
 REQUESTED_DEVICE = os.environ.get("IMAGE_GEN_DEVICE", "cuda")
-
-# FLUX.2 klein REPEINT une photo sur consigne (« garde ce plat, enlève le
-# texte ») au lieu de la flouter puis d'inventer les détails comme le fait
-# l'image-à-image de SDXL : c'est lui qui rend un plat reconnaissable.
-EDITS_PHOTOS = "flux.2-klein" in MODEL_ID.lower()
 
 # Réglages propres à chaque modèle. Les modèles « turbo » sont distillés
 # pour quelques pas SANS guidance (guidance_scale=0, le prompt négatif est
@@ -56,21 +52,44 @@ _PRESETS = {
 _DEFAULT_PRESET = {"steps": 25, "guidance": 7.0, "size": 768, "strength": 0.58}
 
 
-def _setting(name: str, default, cast):
-    raw = os.environ.get(f"IMAGE_GEN_{name.upper()}", "").strip()
-    return cast(raw) if raw else default
+def _use_model(model: str) -> None:
+    """Règle le service sur un modèle (une seule génération à la fois, voir _generation_lock)."""
+    global MODEL_ID, EDITS_PHOTOS, STEPS, GUIDANCE, SIZE, IMG2IMG_STRENGTH
+    preset = _PRESETS.get(model, _DEFAULT_PRESET)
+
+    def setting(name: str, cast):
+        # Les surcharges du .env ont été choisies pour le modèle du .env : 4 pas
+        # pour un « turbo » rendraient SDXL 1.0 inutilisable.
+        raw = os.environ.get(f"IMAGE_GEN_{name.upper()}", "").strip() if model == DEFAULT_MODEL else ""
+        return cast(raw) if raw else preset[name]
+
+    MODEL_ID = model
+    # FLUX.2 klein REPEINT une photo sur consigne (« garde ce plat, enlève le
+    # texte ») au lieu de la flouter puis d'inventer les détails comme le fait
+    # l'image-à-image de SDXL : c'est lui qui rend un plat reconnaissable.
+    EDITS_PHOTOS = _edits_photos(model)
+    STEPS = setting("steps", int)
+    GUIDANCE = setting("guidance", float)
+    SIZE = setting("size", int)
+    IMG2IMG_STRENGTH = setting("strength", float)
 
 
-PRESET = _PRESETS.get(MODEL_ID, _DEFAULT_PRESET)
-STEPS = _setting("steps", PRESET["steps"], int)
-GUIDANCE = _setting("guidance", PRESET["guidance"], float)
-SIZE = _setting("size", PRESET["size"], int)
-IMG2IMG_STRENGTH = _setting("strength", PRESET["strength"], float)
+def _edits_photos(model: str) -> bool:
+    return "flux.2-klein" in model.lower()
+
+
+_use_model(DEFAULT_MODEL)
 
 app = FastAPI(title="Popote Image Generator")
 
 
+class ModelRequest(BaseModel):
+    model: str
+
+
 class GenerateRequest(BaseModel):
+    # Vide : le modèle du .env.
+    model: str | None = None
     prompt: str
     negative_prompt: str | None = None
     width: int | None = None
@@ -204,6 +223,7 @@ def _generate_klein(req: GenerateRequest, device: str) -> Image.Image:
 
 
 def _generate_sync(req: GenerateRequest) -> bytes:
+    _use_model(req.model or DEFAULT_MODEL)
     device = REQUESTED_DEVICE if (REQUESTED_DEVICE != "cuda" or torch.cuda.is_available()) else "cpu"
     if device != REQUESTED_DEVICE:
         logger.warning("CUDA demandé mais indisponible — bascule sur CPU (très lent).")
@@ -276,34 +296,52 @@ _generation_lock = asyncio.Lock()
 
 # Le modèle (16 Go pour FLUX.2 klein) se télécharge au démarrage et non à la
 # première image : elle dépassait sinon le délai du backend et échouait.
-_download_running = threading.Event()
+_downloading: set[str] = set()
 
 
-def _download_model() -> None:
+def _download_model(model: str) -> None:
     try:
-        logger.info("Vérification du modèle %s (téléchargé au premier démarrage)", MODEL_ID)
-        kwargs = {} if EDITS_PHOTOS or REQUESTED_DEVICE != "cuda" else {"variant": "fp16"}
+        logger.info("Vérification du modèle %s (téléchargé la première fois)", model)
+        kwargs = {} if _edits_photos(model) or REQUESTED_DEVICE != "cuda" else {"variant": "fp16"}
         try:
-            DiffusionPipeline.download(MODEL_ID, use_safetensors=True, **kwargs)
+            DiffusionPipeline.download(model, use_safetensors=True, **kwargs)
         except ValueError:
-            DiffusionPipeline.download(MODEL_ID, use_safetensors=True)
-        logger.info("Modèle %s prêt", MODEL_ID)
+            DiffusionPipeline.download(model, use_safetensors=True)
+        logger.info("Modèle %s prêt", model)
     except Exception:
         # La première génération réessaiera et dira ce qui ne va pas.
-        logger.warning("Modèle non téléchargé au démarrage", exc_info=True)
+        logger.warning("Modèle %s non téléchargé", model, exc_info=True)
     finally:
-        _download_running.clear()
+        _downloading.discard(model)
 
 
 @app.on_event("startup")
-def _start_download() -> None:
-    _download_running.set()
-    threading.Thread(target=_download_model, daemon=True).start()
+def _download_default() -> None:
+    _start_download(DEFAULT_MODEL)
+
+
+def _start_download(model: str) -> None:
+    if model not in _downloading:
+        _downloading.add(model)
+        threading.Thread(target=_download_model, args=(model,), daemon=True).start()
+
+
+def _known(model: str) -> str:
+    if model != DEFAULT_MODEL and model not in _PRESETS:
+        raise HTTPException(400, f"Modèle d'images inconnu : {model}")
+    return model
+
+
+@app.post("/download", status_code=202)
+def download(req: ModelRequest):
+    """Télécharge un modèle en avance, quand il vient d'être choisi dans Popote."""
+    _start_download(_known(req.model))
+    return {"downloading": sorted(_downloading)}
 
 
 @app.post("/generate")
 async def generate(req: GenerateRequest):
-    if _download_running.is_set():
+    if _known(req.model or DEFAULT_MODEL) in _downloading:
         raise HTTPException(
             503, "Le modèle d'images se télécharge encore (plusieurs Go) : réessayez dans quelques minutes.",
         )
@@ -319,8 +357,8 @@ async def generate(req: GenerateRequest):
 @app.get("/health")
 async def health():
     return {
-        "status": "ok", "model": MODEL_ID, "steps": STEPS, "guidance": GUIDANCE,
+        "status": "ok", "default_model": DEFAULT_MODEL, "model": MODEL_ID, "steps": STEPS, "guidance": GUIDANCE,
         "size": SIZE, "img2img": True, "strength": IMG2IMG_STRENGTH,
-        "edits_photos": EDITS_PHOTOS, "downloading": _download_running.is_set(),
+        "edits_photos": EDITS_PHOTOS, "downloading": sorted(_downloading),
         "cuda_available": torch.cuda.is_available(),
     }

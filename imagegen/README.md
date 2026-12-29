@@ -32,6 +32,11 @@ utilisables, comme tout modèle diffusers texte→image. Leurs réglages sont da
 surchargeables par `IMAGE_GEN_STEPS`, `IMAGE_GEN_GUIDANCE`, `IMAGE_GEN_SIZE` et
 `IMAGE_GEN_STRENGTH` (sans effet sur FLUX.2 klein).
 
+Le modèle se choisit aussi dans Popote, page « Sauvegarde » du site ou réglages
+de l'appli Android (administrateur seulement). Ce choix prime sur
+`IMAGE_GEN_MODEL`, et les surcharges `IMAGE_GEN_STEPS`… ne valent que pour le
+modèle du `.env`.
+
 Le modèle (16 Go) se télécharge au démarrage du conteneur, dans le volume
 `imagegen_models`. D'ici là, `POST /generate` répond 503 avec un message clair.
 
@@ -61,8 +66,9 @@ chargé couche par couche : plus lent, mais l'image sort.
 
 ## API
 
-- `POST /generate` `{"prompt": "...", "negative_prompt": "...", "image_base64": "...", "reference_base64": "...", "edit_prompt": "...", "strength": 0.58}`
+- `POST /generate` `{"model": "...", "prompt": "...", "negative_prompt": "...", "image_base64": "...", "reference_base64": "...", "edit_prompt": "...", "strength": 0.58}`
   → image PNG en réponse brute. Seul `prompt` est obligatoire.
+- `POST /download` `{"model": "..."}` → télécharge un modèle en arrière-plan.
 - `GET /health` → modèle, pas, guidance, taille, support img2img, strength et disponibilité de CUDA.
 
 ## Ce qui a été testé

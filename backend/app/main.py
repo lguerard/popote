@@ -11,6 +11,7 @@ from .api.passkeys import router as passkeys_router
 from .api.recipes import (
     router as recipes_router, sweep_stuck_reextractions, sweep_stuck_thumbnails,
 )
+from .api.image_model import router as image_model_router
 from .api.collections import router as collections_router
 from .api.public import router as public_router
 from .api.extract import router as extract_router, sweep_stuck_extractions
@@ -127,6 +128,7 @@ app.include_router(pantry_router, prefix="/api")
 app.include_router(meal_plan_router, prefix="/api")
 app.include_router(achievements_router, prefix="/api")
 app.include_router(collections_router, prefix="/api")
+app.include_router(image_model_router, prefix="/api")
 app.include_router(public_router, prefix="/api")
 app.include_router(sharing_router, prefix="/api")
 app.include_router(backup_router, prefix="/api")

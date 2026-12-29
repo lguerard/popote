@@ -61,6 +61,9 @@ The app and the recipes it produces are in French.
   keys to change step
 - Android app: light theme, dark theme or the phone's; Material You colours
   (wallpaper, Android 12+), Popote orange or a colour of your choice
+- **Illustrations**: the photo of the dish is repainted in watercolor, without
+  text or clutter; the administrator picks the image model on the Backup page or
+  in the Android settings
 - **Backup**: every recipe (images, notes, reviews, history, notebooks) in a
   .zip, restorable on this server or another one (💾 on the web, Settings
   on Android)

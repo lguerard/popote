@@ -230,6 +230,7 @@ async def generate_recipe_image(
     ingredients: list[dict] | None = None, steps: list | None = None,
     *, source_image: bytes | None = None, strength: float | None = None,
     source_url: str | None = None, source_type: str | None = None,
+    model: str | None = None,
 ) -> bytes:
     """Demande une illustration propre du plat au service imagegen.
 
@@ -324,6 +325,8 @@ async def generate_recipe_image(
         "prompt": prompt,
         "negative_prompt": NEGATIVE_PROMPT,
     }
+    if model:
+        payload["model"] = model
     if reference and not use_img2img:
         payload["reference_base64"] = base64.b64encode(reference).decode("ascii")
     if use_img2img or reference:
