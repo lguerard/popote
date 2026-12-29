@@ -6,17 +6,19 @@ import uuid
 import httpx
 import pytest
 
-from app.services import image_service, llm_service
+from app.services import image_service, llm_service, video_service
 
 
-def test_prompt_puts_visual_description_before_style():
+def test_prompt_puts_gouache_style_first_and_blocks_photos():
     prompt = image_service.build_prompt(
         "A glass cup of dark chocolate mousse dusted with cocoa powder.",
         "Mousse au chocolat", "dessert", [],
     )
-    assert prompt.startswith("A glass cup of dark chocolate mousse dusted with cocoa powder. ")
+    assert prompt.startswith(image_service._STYLE_PREFIX + " a glass cup of dark chocolate mousse")
     assert "gouache" in prompt
     assert "watercolor" in prompt
+    assert "photograph" in image_service.NEGATIVE_PROMPT
+    assert "photorealistic" in image_service.NEGATIVE_PROMPT
     assert "stock photo" in image_service.NEGATIVE_PROMPT
 
 
@@ -25,7 +27,9 @@ def test_fallback_prompt_is_short_and_in_english_structure():
         None, "Poulet basquaise", "plat",
         [{"name": n} for n in ["poulet", "poivrons", "tomates", "oignons", "ail", "piment"]],
     )
-    assert prompt.startswith("Poulet basquaise, a main course with poulet, poivrons, tomates, oignons, served")
+    assert prompt.startswith(
+        f"{image_service._STYLE_PREFIX} Poulet basquaise, a main course with poulet, poivrons, tomates, oignons, served"
+    )
     assert "piment" not in prompt
 
 
@@ -35,19 +39,37 @@ def test_clean_image_description():
         "A rustic bowl of creamy pumpkin soup, swirled with cream."
     )
     long = " ".join(["word"] * 80)
-    assert len(llm_service.clean_image_description(long).split()) == 45
+    assert len(llm_service.clean_image_description(long).split()) == 32
 
 
-def test_image_description_input_uses_last_steps_for_plating():
+def test_image_description_input_includes_quantities_notes_section_and_steps():
     text = llm_service.image_description_input(
-        "Tiramisu", None, "dessert",
-        [{"name": "mascarpone"}, {"name": "café"}],
-        [{"order": 1, "text": "Battre les œufs."}, {"order": 2, "text": "Tremper les biscuits."},
-         {"order": 3, "text": "Monter en couches."}, {"order": 4, "text": "Saupoudrer de cacao et servir en verrines."}],
+        "Welsh", None, "plat",
+        [
+            {"quantity": "200", "unit": "g", "name": "cheddar", "notes": "râpé", "section": "Sauce"},
+            {"quantity": "10", "unit": "cl", "name": "bière brune"},
+        ],
+        [
+            {"order": 1, "text": "Faire fondre le cheddar dans la bière."},
+            {"order": 2, "text": "Verser sur le pain grillé et le jambon."},
+            {"order": 3, "text": "Passer au four pour gratiner et déposer un œuf au plat."},
+        ],
     )
-    assert "Ingrédients : mascarpone, café" in text
-    assert "servir en verrines" in text
-    assert "Battre les œufs" not in text
+    assert "[Sauce] 200 g cheddar (râpé)" in text
+    assert "10 cl bière brune" in text
+    assert "Faire fondre le cheddar dans la bière." in text
+    assert "Passer au four pour gratiner" in text
+
+
+def test_image_description_input_keeps_head_and_tail_when_steps_are_long():
+    steps = [
+        {"text": f"Étape {i} " + ("préparation détaillée " * 8)}
+        for i in range(1, 12)
+    ]
+    text = llm_service.image_description_input("Plat long", None, "plat", [], steps)
+    assert "Étape 1 " in text
+    assert " ... " in text
+    assert steps[-1]["text"][-20:] in text
 
 
 def test_parse_dish_inspection_handles_fences_and_enforces_clean_rule():
@@ -56,6 +78,48 @@ def test_parse_dish_inspection_handles_fences_and_enforces_clean_rule():
     assert insp.shows_dish is False
     assert insp.clean_composition is False
     assert insp.description == "A bowl of steaming ramen."
+
+
+def test_parse_video_frame_pick_converts_index_and_bounds():
+    raw = '```json\n{"best_index": 3, "clean_composition": true, "description": "A golden gratin dish."}\n```'
+    pick = llm_service.parse_video_frame_pick(raw, frame_count=5)
+    assert pick.frame_index == 2
+    assert pick.clean_composition is True
+    assert pick.description == "A golden gratin dish."
+
+    zero = llm_service.parse_video_frame_pick(
+        '{"best_index": 0, "clean_composition": true, "description": "From recipe."}',
+        frame_count=5,
+    )
+    assert zero.frame_index is None
+    assert zero.clean_composition is False
+
+    oob = llm_service.parse_video_frame_pick(
+        '{"best_index": 9, "clean_composition": true, "description": "Too high."}',
+        frame_count=3,
+    )
+    assert oob.frame_index is None
+    assert oob.clean_composition is False
+
+    bad_bool = llm_service.parse_video_frame_pick(
+        '{"best_index": true, "clean_composition": true, "description": "Bool."}',
+        frame_count=3,
+    )
+    assert bad_bool.frame_index is None
+    assert bad_bool.clean_composition is False
+
+
+def test_dish_frame_timestamps():
+    assert video_service._dish_frame_timestamps(None) == []
+    assert video_service._dish_frame_timestamps(0) == []
+    short = video_service._dish_frame_timestamps(3.0, max_frames=4)
+    assert 1 <= len(short) <= 4
+    assert all(0.2 <= t <= 2.9 for t in short)
+    standard = video_service._dish_frame_timestamps(60.0, max_frames=5)
+    assert len(standard) == 5
+    assert standard[0] < 5.0
+    assert standard[-1] > 50.0
+    assert standard == sorted(set(standard))
 
 
 def test_generation_without_source_image_uses_clean_txt2img(monkeypatch):
@@ -71,7 +135,9 @@ def test_generation_without_source_image_uses_clean_txt2img(monkeypatch):
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append("imagegen")
         body = json.loads(request.content)
-        assert body["prompt"].startswith("A rustic plate of ratatouille topped with basil. ")
+        assert body["prompt"].startswith(
+            f"{image_service._STYLE_PREFIX} a rustic plate of ratatouille topped with basil, "
+        )
         assert "centered 3/4 view" in body["prompt"]
         assert "image_base64" not in body
         return httpx.Response(200, content=b"PNG")
@@ -101,28 +167,165 @@ def test_generation_uses_img2img_only_for_clean_dish_photo(monkeypatch):
             description="A ceramic bowl of ratatouille topped with fresh basil",
         )
 
+    def fail_extract(*args, **kwargs):
+        raise AssertionError("extract_dish_frames ne doit pas être appelé si la couverture est propre")
+
     async def fake_unload():
         calls.append("unload")
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append("imagegen")
         body = json.loads(request.content)
-        assert body["prompt"].startswith("A ceramic bowl of ratatouille topped with fresh basil. ")
+        assert body["prompt"].startswith(
+            f"{image_service._STYLE_PREFIX} a ceramic bowl of ratatouille topped with fresh basil, "
+        )
         assert base64.b64decode(body["image_base64"]) == b"CLEAN_DISH_JPEG"
         return httpx.Response(200, content=b"PNG")
 
     real_client = httpx.AsyncClient
     monkeypatch.setattr(llm_service, "inspect_dish_image", fake_inspect)
+    monkeypatch.setattr(video_service, "extract_dish_frames", fail_extract)
     monkeypatch.setattr(llm_service, "unload_ollama_model", fake_unload)
     monkeypatch.setattr(
         image_service.httpx, "AsyncClient",
         lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw),
     )
     image = asyncio.run(image_service.generate_recipe_image(
-        "Ratatouille", None, "plat", [], [], source_image=b"CLEAN_DISH_JPEG",
+        "Ratatouille", None, "plat", [], [],
+        source_image=b"CLEAN_DISH_JPEG",
+        source_url="https://example.com/reel",
+        source_type="video",
     ))
     assert image == b"PNG"
     assert calls == ["inspect", "unload", "imagegen"]
+
+
+def test_generation_picks_clean_video_frame_when_cover_rejected(monkeypatch):
+    async def fake_inspect(*args):
+        return llm_service.DishImageInspection(
+            shows_dish=False,
+            clean_composition=False,
+            description="Fallback from cover",
+        )
+
+    def fake_extract(url):
+        assert url == "https://example.com/welsh"
+        return [b"FRAME_0", b"FRAME_1", b"FRAME_2"]
+
+    async def fake_pick(frames, *args):
+        assert frames == [b"FRAME_0", b"FRAME_1", b"FRAME_2"]
+        return llm_service.VideoFramePick(
+            frame_index=1,
+            clean_composition=True,
+            description="Bubbling melted golden cheddar sauce over toast in a baking dish",
+        )
+
+    async def fake_unload():
+        pass
+
+    payloads = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, content=b"PNG")
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(llm_service, "inspect_dish_image", fake_inspect)
+    monkeypatch.setattr(video_service, "extract_dish_frames", fake_extract)
+    monkeypatch.setattr(llm_service, "pick_best_video_dish_frame", fake_pick)
+    monkeypatch.setattr(llm_service, "unload_ollama_model", fake_unload)
+    monkeypatch.setattr(
+        image_service.httpx, "AsyncClient",
+        lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw),
+    )
+    asyncio.run(image_service.generate_recipe_image(
+        "Welsh", None, "plat", [], [],
+        source_image=b"FACE_COVER",
+        source_url="https://example.com/welsh",
+        source_type="video",
+    ))
+    assert len(payloads) == 1
+    assert base64.b64decode(payloads[0]["image_base64"]) == b"FRAME_1"
+    assert payloads[0]["prompt"].startswith(
+        f"{image_service._STYLE_PREFIX} Bubbling melted golden cheddar sauce over toast in a baking dish, "
+    )
+
+
+def test_generation_uses_video_frame_description_in_txt2img_when_not_clean(monkeypatch):
+    def fake_extract(url):
+        return [b"FRAME_0"]
+
+    async def fake_pick(frames, *args):
+        return llm_service.VideoFramePick(
+            frame_index=0,
+            clean_composition=False,
+            description="Scored golden king oyster mushroom medallions on a plate",
+        )
+
+    async def fake_unload():
+        pass
+
+    payloads = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, content=b"PNG")
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(video_service, "extract_dish_frames", fake_extract)
+    monkeypatch.setattr(llm_service, "pick_best_video_dish_frame", fake_pick)
+    monkeypatch.setattr(llm_service, "unload_ollama_model", fake_unload)
+    monkeypatch.setattr(
+        image_service.httpx, "AsyncClient",
+        lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw),
+    )
+    asyncio.run(image_service.generate_recipe_image(
+        "Coquilles Saint-Jacques végétales", None, "plat", [], [],
+        source_image=None,
+        source_url="https://example.com/scallops",
+        source_type="video",
+    ))
+    assert "image_base64" not in payloads[0]
+    assert payloads[0]["prompt"].startswith(
+        f"{image_service._STYLE_PREFIX} Scored golden king oyster mushroom medallions on a plate, "
+    )
+
+
+@pytest.mark.parametrize("extract_impl", [
+    lambda url: [],
+    lambda url: (_ for _ in ()).throw(RuntimeError("yt-dlp down")),
+])
+def test_generation_falls_back_cleanly_when_video_extraction_fails(monkeypatch, extract_impl):
+    async def fake_describe(*args):
+        return "Dark chocolate cream in a small glass cup"
+
+    async def fake_unload():
+        pass
+
+    payloads = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, content=b"PNG")
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(video_service, "extract_dish_frames", extract_impl)
+    monkeypatch.setattr(llm_service, "describe_dish_for_image", fake_describe)
+    monkeypatch.setattr(llm_service, "unload_ollama_model", fake_unload)
+    monkeypatch.setattr(
+        image_service.httpx, "AsyncClient",
+        lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw),
+    )
+    asyncio.run(image_service.generate_recipe_image(
+        "Crème au chocolat noir", None, "dessert", [], [],
+        source_image=None,
+        source_url="https://example.com/choc",
+        source_type="video",
+    ))
+    assert "image_base64" not in payloads[0]
+    assert payloads[0]["prompt"].startswith(
+        f"{image_service._STYLE_PREFIX} Dark chocolate cream in a small glass cup, "
+    )
 
 
 @pytest.mark.parametrize("shows_dish,desc", [
@@ -158,7 +361,8 @@ def test_generation_uses_clean_txt2img_for_messy_or_non_dish_photo(monkeypatch, 
     ))
     assert len(payloads) == 1
     assert "image_base64" not in payloads[0]
-    assert payloads[0]["prompt"].startswith(desc + ". ")
+    expected_desc = desc[0].lower() + desc[1:]
+    assert payloads[0]["prompt"].startswith(f"{image_service._STYLE_PREFIX} {expected_desc}, ")
 
 
 def test_generation_falls_back_to_clean_txt2img_when_vision_and_llm_fail(monkeypatch):
@@ -189,7 +393,9 @@ def test_generation_falls_back_to_clean_txt2img_when_vision_and_llm_fail(monkeyp
         "Crêpes", None, "dessert", [{"name": "farine"}], source_image=b"UNVERIFIED_PHOTO",
     ))
     assert "image_base64" not in payloads[0]
-    assert payloads[0]["prompt"].startswith("Crêpes, a dessert with farine, served on a plate")
+    assert payloads[0]["prompt"].startswith(
+        f"{image_service._STYLE_PREFIX} Crêpes, a dessert with farine, served on a plate"
+    )
 
 
 def test_load_source_image_reads_local_and_persists_external(monkeypatch, tmp_path):
@@ -290,7 +496,7 @@ def test_thumbnail_generate_regenerate_restore_and_upload_api(monkeypatch, tmp_p
     seen_sources = []
     gen_counter = [0]
 
-    async def fake_generate(title, description, category, ingredients=None, steps=None, *, source_image, strength=None):
+    async def fake_generate(title, description, category, ingredients=None, steps=None, *, source_image, strength=None, source_url=None, source_type=None):
         seen_sources.append(source_image)
         gen_counter[0] += 1
         return f"GEN_PNG_{gen_counter[0]}".encode()
@@ -432,7 +638,7 @@ def test_bulk_thumbnail_regenerate_skips_latest_version_and_includes_v2_and_no_p
     monkeypatch.setattr(image_service.settings, "media_dir", str(tmp_path))
     generated_titles = []
 
-    async def fake_generate(title, description, category, ingredients=None, steps=None, *, source_image=None, strength=None):
+    async def fake_generate(title, description, category, ingredients=None, steps=None, *, source_image=None, strength=None, source_url=None, source_type=None):
         generated_titles.append(title)
         return f"BULK_PNG_{title}".encode()
 

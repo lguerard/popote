@@ -7,6 +7,7 @@ jamais entrer en conflit avec les roues CUDA épinglées pour Whisper dans
 CE conteneur.
 """
 
+import asyncio
 import base64
 import logging
 import uuid
@@ -153,36 +154,41 @@ _CATEGORY_EN = {
     "soupe": "soup",
 }
 
-# Version courante du style d'illustration (v3 : analyse vision du plat avant
-# de choisir img2img ou génération propre centrée sur le plat fini).
+# Version courante du style d'illustration (v4 : modèle SDXL 1.0 guidé, prompts
+# strictement fidèles à la recette, style gouache en tête et capture de frame
+# du plat fini dans les vidéos quand la couverture ne convient pas).
 # L'incrémenter rend les anciennes vignettes éligibles à la réanalyse en lot.
-THUMBNAIL_STYLE_VERSION = 3
+THUMBNAIL_STYLE_VERSION = 4
 
-# Placé APRÈS la description du plat : le modèle ne lit que 77 tokens, ce
-# qui dépasse est ignoré. Le sujet d'abord, le style ensuite.
-_STYLE = (
-    "centered 3/4 view of the finished dish alone on a clean warm tabletop, "
-    "warm hand-painted French cookbook gouache and watercolor food illustration, "
-    "crisp appetizing detail, delicate sepia ink contour, soft natural light"
+# Style placé EN TÊTE pour rester dans les 77 tokens CLIP et empêcher le
+# biais photoréaliste du modèle de prendre le dessus sur l'illustration peinte.
+_STYLE_PREFIX = "French cookbook gouache and watercolor food illustration of"
+_STYLE_SUFFIX = (
+    "centered 3/4 view on a clean warm cream tabletop, "
+    "delicate sepia ink outlines, hand-painted brushwork, soft natural light"
 )
 
 NEGATIVE_PROMPT = (
-    "text, watermark, logo, hands, people, blurry, low quality, deformed, "
-    "glossy 3d cgi, plastic, stock photo, border, frame"
+    "photograph, photo, photorealistic, realistic, camera, 3d render, cgi, plastic, "
+    "stock photo, text, watermark, logo, hands, people, face, blurry, deformed, "
+    "extra garnishes, border, frame"
 )
+
+
+def _lowercase_leading_article(text: str) -> str:
+    for article in ("A ", "An ", "The "):
+        if text.startswith(article):
+            return article.lower() + text[len(article):]
+    return text
 
 
 def build_prompt(
     visual: str | None, title: str, category: str | None, ingredients: list[dict] | None,
 ) -> str:
-    """Prompt final : description visuelle (LLM) + style illustration peinte.
-
-    Sans description (LLM indisponible), repli sur un gabarit court : un
-    prompt long en français était tronqué par le modèle avant même
-    d'atteindre les consignes de style.
-    """
+    """Prompt final : style illustration peinte en tête + sujet concret du plat."""
     if visual:
-        return f"{visual.rstrip('.')}. {_STYLE}"
+        cleaned = _lowercase_leading_article(visual.strip().rstrip("."))
+        return f"{_STYLE_PREFIX} {cleaned}, {_STYLE_SUFFIX}"
     category_en = _CATEGORY_EN.get((category or "").lower(), "dish")
     names = [
         ing["name"] for ing in (ingredients or [])[:4]
@@ -191,26 +197,29 @@ def build_prompt(
     subject = f"{title}, a {category_en}"
     if names:
         subject += " with " + ", ".join(names)
-    return f"{subject}, served on a plate, {_STYLE}"
+    return f"{_STYLE_PREFIX} {subject}, served on a plate, {_STYLE_SUFFIX}"
 
 
 async def generate_recipe_image(
     title: str, description: str | None, category: str | None,
     ingredients: list[dict] | None = None, steps: list | None = None,
     *, source_image: bytes | None = None, strength: float | None = None,
+    source_url: str | None = None, source_type: str | None = None,
 ) -> bytes:
     """Demande une illustration propre du plat au service imagegen.
 
-    Si une image source est fournie, le modèle de vision vérifie d'abord
-    qu'elle montre réellement le plat fini dans un cadrage propre. Dans ce
-    cas seulement, imagegen utilise img2img ; sinon (visage, texte, mains,
-    image encombrée, vision indisponible ou absence de photo), imagegen
-    génère une illustration propre centrée sur le plat (txt2img).
+    1. Si une image source existe, le modèle de vision vérifie qu'elle montre
+       réellement le plat fini dans un cadrage propre (img2img).
+    2. Sinon, pour une recette vidéo avec URL, extrait quelques frames (début
+       et fin) et laisse le modèle de vision choisir la meilleure vue du plat.
+    3. En dernier recours, décrit le plat strictement à partir de la recette
+       et génère une illustration propre (txt2img).
     """
-    from . import llm_service
+    from . import llm_service, video_service
 
     visual = None
     use_img2img = False
+    img2img_source: bytes | None = None
     mode = "txt2img-from-recipe"
 
     if source_image:
@@ -221,6 +230,7 @@ async def generate_recipe_image(
             visual = inspection.description or None
             if inspection.shows_dish and inspection.clean_composition:
                 use_img2img = True
+                img2img_source = source_image
                 mode = "img2img"
             elif inspection.shows_dish:
                 mode = "txt2img-from-photo-description"
@@ -231,6 +241,34 @@ async def generate_recipe_image(
                 "Inspection vision indisponible pour « %s », repli txt2img propre",
                 title, exc_info=True,
             )
+
+    if not use_img2img and source_type == "video" and source_url:
+        frames: list[bytes] = []
+        try:
+            frames = await asyncio.to_thread(video_service.extract_dish_frames, source_url)
+        except Exception:
+            logger.warning(
+                "Extraction de frames vidéo indisponible pour « %s »", title, exc_info=True,
+            )
+        if frames:
+            try:
+                pick = await llm_service.pick_best_video_dish_frame(
+                    frames, title, description, category, ingredients, steps,
+                )
+                if pick.frame_index is not None:
+                    visual = pick.description or visual
+                    if pick.clean_composition:
+                        img2img_source = frames[pick.frame_index]
+                        use_img2img = True
+                        mode = "img2img-from-video-frame"
+                    else:
+                        mode = "txt2img-from-video-description"
+                elif not visual and pick.description:
+                    visual = pick.description
+            except Exception:
+                logger.warning(
+                    "Sélection de frame vidéo indisponible pour « %s »", title, exc_info=True,
+                )
 
     if not visual:
         try:
@@ -253,8 +291,8 @@ async def generate_recipe_image(
         "prompt": prompt,
         "negative_prompt": NEGATIVE_PROMPT,
     }
-    if use_img2img and source_image:
-        payload["image_base64"] = base64.b64encode(source_image).decode("ascii")
+    if use_img2img and img2img_source:
+        payload["image_base64"] = base64.b64encode(img2img_source).decode("ascii")
         if strength is not None:
             payload["strength"] = strength
 

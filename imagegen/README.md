@@ -16,34 +16,39 @@ complètement les deux, comme `ollama` est déjà son propre conteneur.
 
 ## Modèle
 
-`stabilityai/sdxl-turbo` par défaut (`IMAGE_GEN_MODEL`) : SDXL distillé
-pour générer en 4 pas sans guidance, quelques secondes sur GPU, ~7 Go de
-VRAM en fp16. Bien meilleur que `stabilityai/sd-turbo` (l'ancien défaut,
-~2 Go), qui reste le bon choix sans GPU ou avec peu de RAM : sur CPU,
-sdxl-turbo demande ~12 Go de RAM. Licence de sdxl-turbo : usage non
-commercial (usage personnel OK).
+`stabilityai/stable-diffusion-xl-base-1.0` par défaut (`IMAGE_GEN_MODEL`) :
+SDXL 1.0 complet avec scheduler DPM++ 2M Karras (24 pas, guidance `7.5`,
+768 px, prompt négatif actif). `enable_model_cpu_offload()` et
+`enable_vae_tiling()` sont activés sur GPU pour garder le pic de VRAM
+confortablement sous 10 Go (~5,5 Go), avec un premier téléchargement d'environ
+6,9 Go dans le volume `imagegen_models`.
+
+Les modèles « turbo » (`stabilityai/sdxl-turbo`, `stabilityai/sd-turbo`)
+restent sélectionnables via `IMAGE_GEN_MODEL` pour les machines limitées ou
+sans GPU, mais leurs 4 pas sans guidance ignorent le prompt négatif et suivent
+moins fidèlement les consignes de style et de plats.
 
 Tout modèle diffusers texte→image fonctionne (`IMAGE_GEN_MODEL`, par
-exemple un SDXL photoréaliste). Les modèles « turbo » connus ont leurs
-réglages (pas, guidance, taille) dans `_PRESETS` ; pour les autres, 25 pas,
-guidance 6, 768 px, surchargeables via `IMAGE_GEN_STEPS`,
-`IMAGE_GEN_GUIDANCE`, `IMAGE_GEN_SIZE`.
+exemple un SDXL photoréaliste). Les modèles connus ont leurs réglages (pas,
+guidance, taille, force img2img) dans `_PRESETS` ; pour les autres, 25 pas,
+guidance `7.0`, 768 px, strength `0.58`, surchargeables via `IMAGE_GEN_STEPS`,
+`IMAGE_GEN_GUIDANCE`, `IMAGE_GEN_SIZE`, `IMAGE_GEN_STRENGTH`.
 
 ## Le prompt et l'image de départ
 
 Le backend ne transmet pas le titre brut : le LLM (Ollama ou Claude)
-décrit d'abord en anglais, en une phrase, à quoi ressemble le plat servi
-(contenant, couleurs, garniture), à partir du titre, des ingrédients et
-des dernières étapes (souvent le dressage). Le style illustration gouache /
-aquarelle de livre de cuisine vient après. Deux raisons : ces modèles
-comprennent mal le français, et ils ne lisent que 77 tokens (un titre
-français + une liste d'ingrédients remplissait tout, style compris).
+décrit d'abord en anglais, en une courte phrase concrète (14 à 24 mots, sans
+garnitures inventées), l'aspect physique du plat fini à partir de tous les
+ingrédients (quantités et notes) et des étapes. Le backend place ensuite le
+style illustration gouache / aquarelle en tête du prompt pour rester dans la
+limite de 77 tokens de CLIP et renforcer le rendu carnet de recettes.
 
 Le backend envoie aussi la **vraie photo du plat** (`image_base64`) pour
 travailler en mode **image-à-image** (`AutoPipelineForImage2Image`), avec
 une force de transformation réglable via `IMAGE_GEN_STRENGTH` (défaut :
-`0.62`, bornée entre `0.05` et `0.95`). Le nombre de pas est compensé
-automatiquement pour que les modèles turbo conservent leurs pas effectifs.
+`0.58` pour SDXL 1.0, `0.65` pour les modèles turbo, bornée entre `0.05` et
+`0.95`). Pour les modèles turbo uniquement, le nombre de pas est compensé
+automatiquement afin de conserver leurs pas effectifs.
 
 ## Gestion de la VRAM
 

@@ -558,6 +558,8 @@ async def _run_thumbnail_generation(recipe_id: UUID):
                         recipe.title, recipe.description, recipe.category,
                         recipe.ingredients, recipe.steps,
                         source_image=source_bytes,
+                        source_url=recipe.source_url,
+                        source_type=recipe.source_type.value if recipe.source_type else None,
                     ),
                     timeout=_THUMBNAIL_GENERATION_TIMEOUT_SECONDS,
                 )

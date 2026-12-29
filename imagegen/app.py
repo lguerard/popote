@@ -18,7 +18,7 @@ import math
 import os
 
 import torch
-from diffusers import AutoPipelineForImage2Image, AutoPipelineForText2Image
+from diffusers import AutoPipelineForImage2Image, AutoPipelineForText2Image, DPMSolverMultistepScheduler
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import Response
 from PIL import Image, ImageOps
@@ -27,19 +27,20 @@ from pydantic import BaseModel
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("imagegen")
 
-MODEL_ID = os.environ.get("IMAGE_GEN_MODEL", "stabilityai/sdxl-turbo")
+MODEL_ID = os.environ.get("IMAGE_GEN_MODEL", "stabilityai/stable-diffusion-xl-base-1.0")
 REQUESTED_DEVICE = os.environ.get("IMAGE_GEN_DEVICE", "cuda")
 
 # Réglages propres à chaque modèle. Les modèles « turbo » sont distillés
 # pour quelques pas SANS guidance (guidance_scale=0, le prompt négatif est
-# alors ignoré) : une config classique (25 pas, guidance 6) les fait sortir
-# de leur plage d'entraînement. Les autres (SDXL, SD 1.5 photoréalistes…)
-# veulent l'inverse. Surchargeables par IMAGE_GEN_STEPS / _GUIDANCE / _SIZE.
+# alors ignoré) : une config classique (24 pas, guidance 7.5) les fait sortir
+# de leur plage d'entraînement. SDXL 1.0 et les autres modèles classiques
+# veulent l'inverse. Surchargeables par IMAGE_GEN_STEPS / _GUIDANCE / _SIZE / _STRENGTH.
 _PRESETS = {
-    "stabilityai/sd-turbo": {"steps": 4, "guidance": 0.0, "size": 512},
-    "stabilityai/sdxl-turbo": {"steps": 4, "guidance": 0.0, "size": 512},
+    "stabilityai/sd-turbo": {"steps": 4, "guidance": 0.0, "size": 512, "strength": 0.65},
+    "stabilityai/sdxl-turbo": {"steps": 4, "guidance": 0.0, "size": 512, "strength": 0.65},
+    "stabilityai/stable-diffusion-xl-base-1.0": {"steps": 24, "guidance": 7.5, "size": 768, "strength": 0.58},
 }
-_DEFAULT_PRESET = {"steps": 25, "guidance": 6.0, "size": 768}
+_DEFAULT_PRESET = {"steps": 25, "guidance": 7.0, "size": 768, "strength": 0.58}
 
 
 def _setting(name: str, default, cast):
@@ -51,7 +52,7 @@ PRESET = _PRESETS.get(MODEL_ID, _DEFAULT_PRESET)
 STEPS = _setting("steps", PRESET["steps"], int)
 GUIDANCE = _setting("guidance", PRESET["guidance"], float)
 SIZE = _setting("size", PRESET["size"], int)
-IMG2IMG_STRENGTH = _setting("strength", 0.72, float)
+IMG2IMG_STRENGTH = _setting("strength", PRESET["strength"], float)
 
 app = FastAPI(title="Popote Image Generator")
 
@@ -74,17 +75,32 @@ def _decode_init_image(image_base64: str, width: int, height: int) -> Image.Imag
 
 def _load_pipeline(device: str, *, img2img: bool = False):
     dtype = torch.float16 if device == "cuda" else torch.float32
-    kwargs = {"torch_dtype": dtype}
+    kwargs = {"torch_dtype": dtype, "use_safetensors": True}
     if device == "cuda":
         kwargs["variant"] = "fp16"
     cls = AutoPipelineForImage2Image if img2img else AutoPipelineForText2Image
-    pipe = cls.from_pretrained(MODEL_ID, **kwargs)
-    pipe = pipe.to(device)
-    if device == "cuda" and hasattr(pipe, "enable_vae_tiling"):
-        # Décodage VAE par tuiles : le pic de VRAM de la dernière étape
-        # (souvent le plus haut, surtout en 768 px) baisse nettement, pour
-        # un coût négligeable à ces tailles.
-        pipe.enable_vae_tiling()
+    try:
+        pipe = cls.from_pretrained(MODEL_ID, **kwargs)
+    except ValueError:
+        if "variant" not in kwargs:
+            raise
+        kwargs.pop("variant")
+        pipe = cls.from_pretrained(MODEL_ID, **kwargs)
+    if GUIDANCE > 1.0:
+        try:
+            pipe.scheduler = DPMSolverMultistepScheduler.from_config(
+                pipe.scheduler.config, use_karras_sigmas=True,
+            )
+        except Exception:
+            logger.warning("Scheduler DPM++ 2M Karras indisponible, conservation du scheduler par défaut.", exc_info=True)
+    if device == "cuda":
+        # Offload module par module CPU/GPU : garde le pic VRAM (~5,5 Go)
+        # largement sous les 10 Go de la carte pour SDXL 1.0.
+        pipe.enable_model_cpu_offload()
+        if hasattr(pipe, "enable_vae_tiling"):
+            pipe.enable_vae_tiling()
+    else:
+        pipe = pipe.to(device)
     return pipe
 
 
@@ -113,10 +129,14 @@ def _generate_sync(req: GenerateRequest) -> bytes:
         neg = req.negative_prompt if GUIDANCE > 1 else None
         if use_img2img:
             strength = max(0.05, min(0.95, req.strength if req.strength is not None else IMG2IMG_STRENGTH))
-            # AutoPipelineForImage2Image exécute int(steps * strength) pas :
-            # on compense pour conserver au moins STEPS pas effectifs (critique
-            # pour sdxl-turbo à 4 pas).
-            steps = max(STEPS, math.ceil(STEPS / strength))
+            # Pour les modèles turbo distillés (<= 8 pas ou sans guidance),
+            # on compense int(steps * strength) afin de conserver leurs pas
+            # effectifs. Pour SDXL 1.0 classique, diffusers exécute
+            # naturellement int(STEPS * strength) pas de débruitage.
+            if STEPS <= 8 or GUIDANCE <= 1.0:
+                steps = max(STEPS, math.ceil(STEPS / strength))
+            else:
+                steps = STEPS
             image = pipe(
                 prompt=req.prompt,
                 image=init_image,
