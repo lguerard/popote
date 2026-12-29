@@ -846,10 +846,10 @@ async def ensure_model_available():
 # ---------------------------------------------------------------------------
 
 IMAGE_DESCRIPTION_PROMPT = """You write the concrete visual subject for a food illustrator.
-From the recipe below (often in French), write ONE short English sentence (14 to 24 words) describing ONLY the physical appearance of the FINISHED cooked dish as served: shape, colors, textures, sauce or glaze, browning/cooking marks, and serving vessel (plate, bowl, ramekin, baking dish, glass…).
+From the recipe below (often in French), write ONE English sentence (16 to 28 words) describing ONLY the physical appearance of the FINISHED cooked dish as served: shape, colors, textures, sauce or glaze, browning/cooking marks, and serving vessel (plate, bowl, ramekin, baking dish, glass…).
 Strict rules:
 - NEVER invent, add, or assume any ingredient, garnish, herb, nut, whipped cream, sauce, or topping that is NOT explicitly in the recipe's ingredients list. If the dish is plain, keep it plain.
-- NEVER rely on opaque French or substitute dish names alone: describe what it physically looks like (e.g. "round golden-brown scored king oyster mushroom medallions" instead of "vegan scallops", or "bubbling melted golden cheddar sauce over toasted bread and ham in a baking dish with a fried egg" instead of just "Welsh").
+- Disambiguate visually whenever color, shape, or a French/substitute name could mislead an image model (e.g. "sweet glossy ruby-red raspberry fruit leather candy strips, NOT meat", "round pan-seared white king oyster mushroom medallions with golden scored tops", "rustic ceramic gratin dish filled with bubbling golden melted cheddar cheese sauce over toasted bread and ham topped with a fried egg").
 - Do NOT mention raw ingredients cooked or blended away, people, hands, text, brands, or art/illustration style words.
 Reply with the sentence only."""
 
@@ -869,7 +869,7 @@ Look at the attached image AND the recipe below, then reply with JSON only match
 Rules:
 - shows_dish: true ONLY if the image clearly shows the FINISHED cooked or plated dish matching this recipe. Return false if the image mainly shows a person or face, hands preparing raw ingredients, a text or title card, logo, packaging, empty kitchen, or unrelated video frame.
 - clean_composition: true ONLY if shows_dish is true AND the finished dish is cleanly centered as the main subject with NO people, NO hands, NO text/subtitles/watermarks, NO split-screen, and minimal background clutter.
-- description: One short English sentence (14 to 24 words) describing ONLY the concrete physical appearance of the finished dish (shape, colors, textures, sauce/glaze, cooking marks, serving vessel). NEVER invent any ingredient, garnish, herb, nut, cream, or topping absent from the recipe. NEVER rely on opaque French/substitute names alone — describe what it visibly looks like. No people, no hands, no text, no art style words. If shows_dish is true, faithfully describe the real dish seen in the photo (ignoring hands, text, or clutter); if shows_dish is false, describe the finished dish strictly from the recipe."""
+- description: One English sentence (16 to 28 words) describing ONLY the concrete physical appearance of the finished dish (shape, colors, textures, sauce/glaze, cooking marks, serving vessel). NEVER invent any ingredient, garnish, herb, nut, cream, or topping absent from the recipe. Disambiguate whenever color, shape, or a French/substitute name could mislead (e.g. "sweet glossy ruby-red raspberry fruit leather candy strips, NOT meat", "round pan-seared white king oyster mushroom medallions with golden scored tops", "rustic ceramic gratin dish filled with bubbling golden melted cheddar cheese sauce over toasted bread and ham topped with a fried egg"). No people, no hands, no text, no art style words. If shows_dish is true, faithfully describe the real dish seen in the photo (ignoring hands, text, or clutter); if shows_dish is false, describe the finished dish strictly from the recipe."""
 
 
 @dataclass(frozen=True)
@@ -913,7 +913,7 @@ Reply with JSON only matching this schema:
 Rules:
 - best_index: 1-based index (1 to N) of the single frame that most clearly shows the FINISHED cooked or plated dish matching this recipe. Return 0 if NO frame clearly shows the finished dish (e.g. only faces, raw prep, text cards, or blurry transitions).
 - clean_composition: true ONLY if best_index > 0 AND the finished dish is cleanly visible as the main subject with NO face/person dominating, NO large text covering the dish, and NO split-screen.
-- description: One short English sentence (14 to 24 words) describing ONLY the concrete physical appearance of the finished dish (shape, colors, textures, sauce/glaze, cooking marks, serving vessel). NEVER invent any ingredient, garnish, herb, nut, cream, or topping absent from the recipe. NEVER rely on opaque French/substitute names alone. No people, no hands, no text, no art style words. If best_index > 0, describe the real finished dish seen in that frame; if 0, describe the finished dish strictly from the recipe."""
+- description: One English sentence (16 to 28 words) describing ONLY the concrete physical appearance of the finished dish (shape, colors, textures, sauce/glaze, cooking marks, serving vessel). NEVER invent any ingredient, garnish, herb, nut, cream, or topping absent from the recipe. Disambiguate whenever color, shape, or a French/substitute name could mislead (e.g. "sweet glossy ruby-red raspberry fruit leather candy strips, NOT meat", "round pan-seared white king oyster mushroom medallions with golden scored tops", "rustic ceramic gratin dish filled with bubbling golden melted cheddar cheese sauce over toasted bread and ham topped with a fried egg"). No people, no hands, no text, no art style words. If best_index > 0, describe the real finished dish seen in that frame; if 0, describe the finished dish strictly from the recipe."""
 
 
 @dataclass(frozen=True)
@@ -1007,8 +1007,8 @@ def clean_image_description(text: str) -> str:
     text = re.sub(r"^(?:here is|prompt|description)\b[^:]*:\s*", "", text, flags=re.I)
     text = text.strip(" \"'“”`*")
     words = text.split()
-    if len(words) > 32:
-        text = " ".join(words[:32])
+    if len(words) > 38:
+        text = " ".join(words[:38])
     return text.rstrip(" ,;")
 
 

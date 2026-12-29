@@ -1,14 +1,41 @@
 // Recette en lecture seule, pour les pages publiques (pas de compte).
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
+import { DessinIngredient } from './Cuisine'
 import { sectionStart, SectionTitle } from './Sections'
+import VisionneuseImage from './VisionneuseImage'
+
 export default function VueRecette({ recipe }) {
+  const [imagePleinEcran, setImagePleinEcran] = useState(false)
   const total = (recipe.prep_time || 0) + (recipe.cook_time || 0)
   return (
     <article className="max-w-3xl">
       <h1 className="text-3xl font-bold text-gray-900">{recipe.title}</h1>
       {recipe.description && <p className="text-gray-500 mt-2">{recipe.description}</p>}
       {recipe.thumbnail_url && (
-        <img src={recipe.thumbnail_url} alt={recipe.title} className="w-full aspect-video object-cover rounded-2xl my-6" />
+        <div className="my-6">
+          <button
+            type="button"
+            onClick={() => setImagePleinEcran(true)}
+            aria-label="Voir l'image en plein écran"
+            className="relative block w-full overflow-hidden rounded-2xl cursor-zoom-in group focus:outline-none focus:ring-2 focus:ring-orange-400"
+          >
+            <img src={recipe.thumbnail_url} alt={recipe.title} className="w-full aspect-video object-cover transition-transform duration-300 group-hover:scale-[1.01]" />
+            <span
+              aria-hidden="true"
+              className="absolute bottom-3 right-3 w-9 h-9 rounded-full bg-black/55 text-white flex items-center justify-center backdrop-blur-sm text-sm"
+            >
+              ⤢
+            </span>
+          </button>
+          {imagePleinEcran && (
+            <VisionneuseImage
+              src={recipe.thumbnail_url}
+              alt={recipe.title}
+              closeLabel="Fermer"
+              onClose={() => setImagePleinEcran(false)}
+            />
+          )}
+        </div>
       )}
       <div className="flex flex-wrap gap-4 my-6 p-4 bg-white rounded-xl border border-gray-100 text-sm">
         {recipe.prep_time > 0 && <span>🔪 Préparation {recipe.prep_time} min</span>}
@@ -26,7 +53,10 @@ export default function VueRecette({ recipe }) {
               {sectionStart(recipe.ingredients, i) && (
                 <SectionTitle className="px-4 pt-4 pb-1 bg-orange-50/60">{ing.section}</SectionTitle>
               )}
-              <li className="flex items-baseline gap-2 px-4 py-3">
+              <li className="flex items-center gap-3 px-4 py-3">
+                <span className="w-9 h-9 rounded-full bg-orange-50/80 border border-orange-100 flex items-center justify-center flex-shrink-0">
+                  <DessinIngredient nom={ing.name} className="w-6 h-6" />
+                </span>
                 <span className="font-semibold text-orange-600 w-24 text-right flex-shrink-0">
                   {[ing.quantity, ing.unit].filter(Boolean).join(' ')}
                 </span>

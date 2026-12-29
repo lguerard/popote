@@ -443,6 +443,7 @@ const fr = {
     notesPlaceholder: 'Mes astuces, modifications, avis… (sauvegardé automatiquement)',
     saving: 'Enregistrement…',
     print: '🖨️ Imprimer / PDF',
+    viewFullImage: "Voir l'image en plein écran",
   },
   frigo: {
     addMissingOne: "Ajouter l'ingrédient manquant aux courses",
@@ -1277,6 +1278,7 @@ const en = {
     notesPlaceholder: 'My tips, tweaks, opinions… (saved automatically)',
     saving: 'Saving…',
     print: '🖨️ Print / PDF',
+    viewFullImage: 'View full image',
   },
   frigo: {
     addMissingOne: 'Add the missing ingredient to the list',

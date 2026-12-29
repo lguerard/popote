@@ -6,6 +6,7 @@ import {
   deleteShoppingItem, clearShoppingItems, checkedToPantry, orderAisles, shareShoppingList, unshareShoppingList,
 } from '../api'
 import LienPartage from '../components/LienPartage'
+import { DessinIngredient } from '../components/Cuisine'
 import { useAuth } from '../auth'
 import { libelleCategorie } from '../i18n'
 import { contenuAffiche } from '../contenuRecette'
@@ -76,6 +77,7 @@ export function ListeParRayon({ items, aisles, onToggle, onDelete }) {
                     <span className={`w-5 h-5 border-2 rounded flex-shrink-0 flex items-center justify-center text-xs ${
                       item.checked ? 'border-green-400 bg-green-100 text-green-600' : 'border-gray-300'
                     }`}>{item.checked && '✓'}</span>
+                    <DessinIngredient nom={item.name} className="w-6 h-6 flex-shrink-0" />
                     <span className={`flex-1 min-w-0 ${item.checked ? 'line-through' : ''}`}>
                       <span className="font-medium">{item.name}</span>
                       {(item.quantity || item.unit) && (

@@ -14,6 +14,8 @@ import EnvoiCompte from '../components/EnvoiCompte'
 import ExportMfp from '../components/ExportMfp'
 import { BoutonAssistant } from '../assistant/Assistant'
 import { sectionStart, SectionTitle } from '../components/Sections'
+import { DessinIngredient } from '../components/Cuisine'
+import VisionneuseImage from '../components/VisionneuseImage'
 import { useAuth } from '../auth'
 import { avecEchelle, formatScale, lireEchelle, parseFraction, scaleQty } from '../quantites'
 import { libelleCategorie } from '../i18n'
@@ -50,6 +52,7 @@ export default function DetailRecette() {
   const [notes, setNotes] = useState(null) // null = not editing
   const [savingNotes, setSavingNotes] = useState(false)
   const [panneau, setPanneau] = useState(null) // 'carnets' | 'partage' | 'compte' | 'mfp' | null
+  const [imagePleinEcran, setImagePleinEcran] = useState(false)
 
   const { data: recipe, isLoading, error } = useQuery({
     queryKey: ['recipe', id],
@@ -258,7 +261,28 @@ export default function DetailRecette() {
       {/* Thumbnail */}
       {recipe.thumbnail_url && (
         <div className="mb-6">
-          <img src={recipe.thumbnail_url} alt={vue.title} className="w-full aspect-video object-cover rounded-2xl" />
+          <button
+            type="button"
+            onClick={() => setImagePleinEcran(true)}
+            aria-label={t('detail.viewFullImage')}
+            className="relative block w-full overflow-hidden rounded-2xl cursor-zoom-in group focus:outline-none focus:ring-2 focus:ring-orange-400"
+          >
+            <img src={recipe.thumbnail_url} alt={vue.title} className="w-full aspect-video object-cover transition-transform duration-300 group-hover:scale-[1.01]" />
+            <span
+              aria-hidden="true"
+              className="absolute bottom-3 right-3 px-2 py-1 rounded-lg bg-black/55 text-white text-xs font-medium backdrop-blur-sm opacity-85 group-hover:opacity-100 transition-opacity"
+            >
+              ⤢
+            </span>
+          </button>
+          {imagePleinEcran && (
+            <VisionneuseImage
+              src={recipe.thumbnail_url}
+              alt={vue.title}
+              closeLabel={t('common.close')}
+              onClose={() => setImagePleinEcran(false)}
+            />
+          )}
           {recipe.original_thumbnail_url && (
             <button
               type="button"
@@ -365,7 +389,10 @@ export default function DetailRecette() {
               return (
                 <Fragment key={i}>
                 {section && <SectionTitle className="px-4 pt-4 pb-1 bg-orange-50/60">{section}</SectionTitle>}
-                <li className="flex items-baseline gap-2 px-4 py-3">
+                <li className="flex items-center gap-3 px-4 py-3">
+                  <span className="w-9 h-9 rounded-full bg-orange-50/80 border border-orange-100 flex items-center justify-center flex-shrink-0">
+                    <DessinIngredient nom={ing.name} className="w-6 h-6" />
+                  </span>
                   {ajuste === i ? (
                     <span className="w-24 flex-shrink-0 flex items-baseline justify-end gap-1">
                       <input autoFocus inputMode="decimal" defaultValue={sq}

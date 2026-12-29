@@ -2,6 +2,7 @@ package com.popote.ui.screens
 
 import com.popote.data.tr
 import android.app.Application
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -30,7 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
@@ -43,6 +46,7 @@ import com.popote.data.GenerateShoppingRequest
 import com.popote.data.Recipe
 import com.popote.data.RecipeRepository
 import com.popote.data.ShoppingEntry
+import com.popote.ui.components.imageIngredient
 import com.popote.ui.components.shareText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -424,6 +428,12 @@ private fun ShoppingRow(item: ShoppingEntry, dots: List<Color>, onToggle: () -> 
             ) {
                 if (item.checked) Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = cs.onPrimary)
             }
+            Image(
+                painter = painterResource(imageIngredient(item.name)),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(26.dp),
+            )
             Column(Modifier.weight(1f)) {
                 Text(item.name, fontWeight = FontWeight.Bold,
                     color = if (item.checked) cs.onSurfaceVariant else cs.onSurface,

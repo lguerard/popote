@@ -9,7 +9,13 @@ import android.content.Intent
 import android.net.Uri
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.clickable
@@ -29,12 +35,18 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.SubcomposeAsyncImage
 import com.popote.ui.components.RecipePlaceholder
@@ -50,6 +62,7 @@ import com.popote.data.HorsLigne
 import com.popote.data.formatIsoDate
 import com.popote.ui.components.BandeauHorsLigne
 import com.popote.ui.components.formatSeconds
+import com.popote.ui.components.imageIngredient
 import com.popote.ui.components.imageUrl
 import com.popote.ui.components.formatScale
 import com.popote.ui.components.parseAmount
@@ -697,11 +710,15 @@ private fun RecipeContent(
     val server = LocalServerUrl.current
     val scaledServings = recipe.servings?.let { (it * scale).roundToInt() }
     var amountEdit by remember { mutableStateOf<AmountEdit?>(null) }
+    var fullScreenImage by remember { mutableStateOf<String?>(null) }
     amountEdit?.let { edit ->
         AmountDialog(edit, recipe, scale, onDismiss = { amountEdit = null }) { newScale ->
             onScaleChange(newScale)
             amountEdit = null
         }
+    }
+    fullScreenImage?.let { url ->
+        FullScreenImageDialog(url = url, title = recipe.title, onDismiss = { fullScreenImage = null })
     }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
@@ -780,13 +797,32 @@ private fun RecipeContent(
         val image = imageUrl(recipe.thumbnail_url, server)
         if (image != null) {
             item {
-                SubcomposeAsyncImage(
-                    model = image,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-                    error = { RecipePlaceholder(recipe.category) },
-                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clickable(onClickLabel = tr("Voir l'image en plein écran")) { fullScreenImage = image },
+                ) {
+                    SubcomposeAsyncImage(
+                        model = image,
+                        contentDescription = recipe.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                        error = { RecipePlaceholder(recipe.category) },
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.55f),
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Fullscreen,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.padding(6.dp).size(18.dp),
+                        )
+                    }
+                }
             }
         }
 
@@ -947,18 +983,38 @@ private fun RecipeContent(
                 }
                 val scaledQty = scaleQty(ing.quantity, scale)
                 val adjustable = parseFraction(ing.quantity) != null
+                val qtyText = listOfNotNull(scaledQty, ing.unit).joinToString(" ")
                 ListItem(
                     // Toucher l'ingrédient : le remplacer, l'adapter… avec l'assistant.
                     modifier = Modifier.clickable(onClickLabel = tr("Demander à l'assistant")) { onIngredientClick(ing) },
                     headlineContent = { Text(ing.name) },
                     leadingContent = {
-                        Text(
-                            listOfNotNull(scaledQty, ing.unit).joinToString(" ") + if (adjustable) " ✎" else "",
-                            Modifier.then(if (adjustable) Modifier.clickable { amountEdit = AmountEdit.Ingredient(ing) } else Modifier),
-                            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.size(38.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Image(
+                                    painter = painterResource(imageIngredient(ing.name)),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(28.dp),
+                                )
+                            }
+                        }
                     },
+                    trailingContent = if (qtyText.isNotBlank()) {
+                        {
+                            Text(
+                                qtyText + if (adjustable) " ✎" else "",
+                                Modifier.then(if (adjustable) Modifier.clickable { amountEdit = AmountEdit.Ingredient(ing) } else Modifier),
+                                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    } else null,
                     supportingContent = ing.notes?.let { { Text(it) } },
                 )
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
@@ -1127,3 +1183,58 @@ private fun IngredientAssistSheet(
         }
     }
 }
+
+@Composable
+private fun FullScreenImageDialog(url: String, title: String, onDismiss: () -> Unit) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+        val nextScale = (scale * zoomChange).coerceIn(1f, 4f)
+        scale = nextScale
+        offset = if (nextScale <= 1.01f) Offset.Zero else offset + panChange
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .clickable { if (scale <= 1.05f) onDismiss() },
+        ) {
+            SubcomposeAsyncImage(
+                model = url,
+                contentDescription = title,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .transformable(state = transformState)
+                    .graphicsLayer(
+                        scaleX = scale,
+                        scaleY = scale,
+                        translationX = offset.x,
+                        translationY = offset.y,
+                    ),
+            )
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.55f),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(12.dp),
+            ) {
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = tr("Fermer"),
+                        tint = Color.White,
+                    )
+                }
+            }
+        }
+    }
+}
+
