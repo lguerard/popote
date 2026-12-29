@@ -16,73 +16,58 @@ complètement les deux, comme `ollama` est déjà son propre conteneur.
 
 ## Modèle
 
-`stabilityai/stable-diffusion-xl-base-1.0` par défaut (`IMAGE_GEN_MODEL`) :
-SDXL 1.0 complet avec scheduler DPM++ 2M Karras (24 pas, guidance `7.5`,
-768 px, prompt négatif actif). `enable_model_cpu_offload()` et
-`enable_vae_tiling()` sont activés sur GPU pour garder le pic de VRAM
-confortablement sous 10 Go (~5,5 Go), avec un premier téléchargement d'environ
-6,9 Go dans le volume `imagegen_models`.
+`black-forest-labs/FLUX.2-klein-4B` par défaut (`IMAGE_GEN_MODEL`), sous
+licence Apache 2.0 et téléchargeable sans compte. Il **repeint une photo sur
+consigne** : on lui donne la photo du plat et « garde exactement ce plat,
+enlève le texte, les mains et le décor ». 4 pas, 768 px.
 
-Les modèles « turbo » (`stabilityai/sdxl-turbo`, `stabilityai/sd-turbo`)
-restent sélectionnables via `IMAGE_GEN_MODEL` pour les machines limitées ou
-sans GPU, mais leurs 4 pas sans guidance ignorent le prompt négatif et suivent
-moins fidèlement les consignes de style et de plats.
+L'image-à-image de SDXL, utilisée avant, floute la photo puis réinvente les
+détails : des œufs pochés devenaient des œufs au plat. Et une couverture avec
+du texte incrusté ne lui était jamais montrée.
 
-Tout modèle diffusers texte→image fonctionne (`IMAGE_GEN_MODEL`, par
-exemple un SDXL photoréaliste). Les modèles connus ont leurs réglages (pas,
-guidance, taille, force img2img) dans `_PRESETS` ; pour les autres, 25 pas,
-guidance `7.0`, 768 px, strength `0.58`, surchargeables via `IMAGE_GEN_STEPS`,
-`IMAGE_GEN_GUIDANCE`, `IMAGE_GEN_SIZE`, `IMAGE_GEN_STRENGTH`.
+SDXL 1.0 (`stabilityai/stable-diffusion-xl-base-1.0`) et les modèles
+« turbo » (`stabilityai/sdxl-turbo`, `stabilityai/sd-turbo`) restent
+utilisables, comme tout modèle diffusers texte→image. Leurs réglages sont dans
+`_PRESETS` (à défaut 25 pas, guidance `7.0`, 768 px, strength `0.58`),
+surchargeables par `IMAGE_GEN_STEPS`, `IMAGE_GEN_GUIDANCE`, `IMAGE_GEN_SIZE` et
+`IMAGE_GEN_STRENGTH` (sans effet sur FLUX.2 klein).
 
-## Le prompt et l'image de départ
+Le modèle (16 Go) se télécharge au démarrage du conteneur, dans le volume
+`imagegen_models`. D'ici là, `POST /generate` répond 503 avec un message clair.
 
-Le backend ne transmet pas le titre brut : le LLM (Ollama ou Claude)
-décrit d'abord en anglais, en une courte phrase concrète (14 à 24 mots, sans
-garnitures inventées), l'aspect physique du plat fini à partir de tous les
-ingrédients (quantités et notes) et des étapes. Le backend place ensuite le
-style illustration gouache / aquarelle en tête du prompt pour rester dans la
-limite de 77 tokens de CLIP et renforcer le rendu carnet de recettes.
+## Ce que le backend envoie
 
-Le backend envoie aussi la **vraie photo du plat** (`image_base64`) pour
-travailler en mode **image-à-image** (`AutoPipelineForImage2Image`), avec
-une force de transformation réglable via `IMAGE_GEN_STRENGTH` (défaut :
-`0.58` pour SDXL 1.0, `0.65` pour les modèles turbo, bornée entre `0.05` et
-`0.95`). Pour les modèles turbo uniquement, le nombre de pas est compensé
-automatiquement afin de conserver leurs pas effectifs.
+| Situation | Champs envoyés | FLUX.2 klein | Autres modèles |
+|---|---|---|---|
+| Photo du plat bien cadrée | `image_base64`, `edit_prompt` | repeint la photo | image-à-image |
+| Photo du plat encombrée (texte, mains, décor) | `reference_base64`, `edit_prompt` | repeint et nettoie la photo | peignent depuis `prompt` |
+| Pas de photo du plat | `prompt` seul | peint depuis `prompt` | peignent depuis `prompt` |
+
+C'est le modèle de vision (Ollama ou Claude) qui trie les photos et décrit le
+plat en anglais ; pour une recette vidéo, il choisit aussi la meilleure image
+de la vidéo.
 
 ## Gestion de la VRAM
 
-Le modèle n'est chargé qu'à la demande et libéré immédiatement après
-chaque génération (`app.py:_generate_sync`) plutôt que gardé résident en
-permanence comme le fait Ollama (`OLLAMA_KEEP_ALIVE=24h`) : sur un GPU de
-10 Go déjà occupé aux trois quarts par le modèle Ollama, garder aussi ce
-modèle résident dépasserait le budget disponible. En échange, chaque
-génération ajoute quelques secondes de chargement — acceptable pour une
-action ponctuelle (créer/éditer une recette), pas pour un usage répété.
+Rien n'est gardé en mémoire entre deux images : le GPU est partagé avec Ollama,
+que le backend décharge juste avant (`IMAGE_GEN_FREE_GPU=true`, par défaut) et
+qui se recharge tout seul ensuite.
 
-Le modèle Ollama occupant presque tout le GPU, le backend le décharge
-juste avant de demander une image (`IMAGE_GEN_FREE_GPU=true`, par défaut) ;
-Ollama le recharge tout seul à la prochaine extraction, en quelques
-secondes. Si le chargement GPU échoue quand même (VRAM insuffisante,
-pilote absent...), repli automatique sur CPU (beaucoup plus lent, mais
-fonctionnel).
+FLUX.2 klein demande environ 13 Go en un bloc. Ses deux moitiés sont donc
+chargées l'une après l'autre : l'encodeur de texte (6,4 Go, sans ses dernières
+couches que le modèle n'utilise pas), puis le modèle d'image (7,8 Go). Si la
+VRAM manque quand même, l'encodeur passe sur le CPU et le modèle d'image est
+chargé couche par couche : plus lent, mais l'image sort.
 
 ## API
 
-- `POST /generate` `{"prompt": "...", "negative_prompt": "...", "image_base64": "...", "strength": 0.62}` → image
-  PNG en réponse brute. (`image_base64` et `strength` optionnels : sans
-  image, repli texte→image.)
+- `POST /generate` `{"prompt": "...", "negative_prompt": "...", "image_base64": "...", "reference_base64": "...", "edit_prompt": "...", "strength": 0.58}`
+  → image PNG en réponse brute. Seul `prompt` est obligatoire.
 - `GET /health` → modèle, pas, guidance, taille, support img2img, strength et disponibilité de CUDA.
 
-## Non testé en conditions réelles
+## Ce qui a été testé
 
-Écrit et relu depuis un environnement sans GPU ni Docker disponible pour
-un build réel — la version torch/CUDA (`torch==2.4.1+cu121`) est un choix
-raisonnable mais pas vérifié sur votre matériel. Après
-`docker compose build imagegen`, si le build ou le premier appel échoue,
-regarder en priorité :
-- `docker compose logs imagegen` pour une erreur CUDA/driver ;
-- la compatibilité de votre pilote NVIDIA avec CUDA 12.1 (`nvidia-smi` en
-  haut à droite indique la version CUDA maximale supportée) ;
-- si besoin, changer `+cu121` dans `imagegen/requirements.txt` pour la
-  version correspondant à votre pilote.
+Le service a été essayé avec FLUX.2 klein et de vraies photos, mais **sur CPU** :
+la mémoire et la durée sur GPU ne sont pas mesurées. Si la première image
+échoue, regarder `docker compose logs imagegen`. La roue `torch` embarque CUDA
+12.6 : il faut un pilote NVIDIA 525 ou plus récent (`nvidia-smi`).

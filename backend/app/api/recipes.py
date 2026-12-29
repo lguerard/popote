@@ -324,7 +324,7 @@ async def regenerate_all_thumbnails(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(current_user),
 ):
-    """Regénère séquentiellement toutes les vignettes pas encore au dernier style (v3)."""
+    """Regénère séquentiellement toutes les vignettes pas encore au dernier style."""
     latest = image_service.THUMBNAIL_STYLE_VERSION
     rows = (await db.execute(
         select(Recipe)

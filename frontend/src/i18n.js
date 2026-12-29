@@ -697,7 +697,7 @@ const fr = {
   },
   illustrations: {
     title: 'Illustrations des recettes',
-    intro: 'Analyse chaque photo pour ne garder que les vraies photos de plats propres et génère une illustration centrée sur le plat, en ignorant celles déjà refaites avec la dernière version.',
+    intro: 'Repeint chaque photo de plat en illustration fidèle, sans texte ni décor. Sans photo du plat, l’illustration est peinte d’après la recette. Celles déjà refaites avec la dernière version sont ignorées.',
     button: 'Réanalyser les images ({n})',
     buttonShort: 'Réanalyser {n} images',
     buttonShortOne: 'Réanalyser 1 image',
@@ -1524,7 +1524,7 @@ const en = {
   },
   illustrations: {
     title: 'Recipe illustrations',
-    intro: 'Inspects each photo to keep only clean dish photos and generates a centered dish illustration, skipping those already redone with the latest version.',
+    intro: 'Repaints each dish photo as a faithful illustration, without text or clutter. Without a photo of the dish, it is painted from the recipe. Those already redone with the latest version are skipped.',
     button: 'Re-analyze images ({n})',
     buttonShort: 'Re-analyze {n} images',
     buttonShortOne: 'Re-analyze 1 image',

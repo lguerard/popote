@@ -180,6 +180,8 @@ def test_generation_uses_img2img_only_for_clean_dish_photo(monkeypatch):
             f"{image_service._STYLE_PREFIX} a ceramic bowl of ratatouille topped with fresh basil, "
         )
         assert base64.b64decode(body["image_base64"]) == b"CLEAN_DISH_JPEG"
+        assert "reference_base64" not in body
+        assert "The dish is a ceramic bowl of ratatouille topped with fresh basil." in body["edit_prompt"]
         return httpx.Response(200, content=b"PNG")
 
     real_client = httpx.AsyncClient
@@ -285,10 +287,63 @@ def test_generation_uses_video_frame_description_in_txt2img_when_not_clean(monke
         source_url="https://example.com/scallops",
         source_type="video",
     ))
+    assert base64.b64decode(payloads[0]["reference_base64"]) == b"FRAME_0"
     assert "image_base64" not in payloads[0]
     assert payloads[0]["prompt"].startswith(
         f"{image_service._STYLE_PREFIX} Scored golden king oyster mushroom medallions on a plate, "
     )
+
+
+def test_clean_video_frame_wins_over_cluttered_cover(monkeypatch):
+    async def fake_inspect(*args):
+        return llm_service.DishImageInspection(True, False, "A burger next to a bottle")
+
+    async def fake_pick(frames, *args):
+        return llm_service.VideoFramePick(0, True, "A cheeseburger on a white plate")
+
+    async def fake_unload():
+        pass
+
+    payloads = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, content=b"PNG")
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(llm_service, "inspect_dish_image", fake_inspect)
+    monkeypatch.setattr(video_service, "extract_dish_frames", lambda url: [b"FRAME_0"])
+    monkeypatch.setattr(llm_service, "pick_best_video_dish_frame", fake_pick)
+    monkeypatch.setattr(llm_service, "unload_ollama_model", fake_unload)
+    monkeypatch.setattr(
+        image_service.httpx, "AsyncClient",
+        lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw),
+    )
+    asyncio.run(image_service.generate_recipe_image(
+        "Burger", None, "plat", [], [], source_image=b"COVER",
+        source_url="https://example.com/burger", source_type="video",
+    ))
+    assert base64.b64decode(payloads[0]["image_base64"]) == b"FRAME_0"
+    assert "reference_base64" not in payloads[0]
+
+
+@pytest.mark.parametrize("response,message", [
+    (httpx.Response(503, json={"detail": "Le modèle se télécharge encore"}), "se télécharge encore"),
+    (httpx.Response(502, text="<html>"), "a répondu 502"),
+])
+def test_imagegen_failure_is_explained(monkeypatch, response, message):
+    async def fake(*args):
+        return "A plate of crepes"
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(llm_service, "describe_dish_for_image", fake)
+    monkeypatch.setattr(llm_service, "unload_ollama_model", fake)
+    monkeypatch.setattr(
+        image_service.httpx, "AsyncClient",
+        lambda **kw: real_client(transport=httpx.MockTransport(lambda r: response), **kw),
+    )
+    with pytest.raises(RuntimeError, match=message):
+        asyncio.run(image_service.generate_recipe_image("Crêpes", None, "dessert", [], []))
 
 
 @pytest.mark.parametrize("extract_impl", [
@@ -361,6 +416,14 @@ def test_generation_uses_clean_txt2img_for_messy_or_non_dish_photo(monkeypatch, 
     ))
     assert len(payloads) == 1
     assert "image_base64" not in payloads[0]
+    # Encombrée, la photo du vrai plat sert quand même de modèle à FLUX.2 klein ;
+    # un visage ou un écran titre, jamais.
+    if shows_dish:
+        assert base64.b64decode(payloads[0]["reference_base64"]) == b"SELFIE_OR_CLUTTERED"
+        assert "Keep exactly the same dish" in payloads[0]["edit_prompt"]
+        assert "creamy mushroom risotto" in payloads[0]["edit_prompt"]
+    else:
+        assert "reference_base64" not in payloads[0] and "edit_prompt" not in payloads[0]
     expected_desc = desc[0].lower() + desc[1:]
     assert payloads[0]["prompt"].startswith(f"{image_service._STYLE_PREFIX} {expected_desc}, ")
 

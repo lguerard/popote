@@ -68,13 +68,14 @@ services:
       # recreation du conteneur.
       - imagegen_models:/root/.cache/huggingface
     environment:
-      IMAGE_GEN_MODEL: ${IMAGE_GEN_MODEL:-stabilityai/stable-diffusion-xl-base-1.0}
+      IMAGE_GEN_MODEL: ${IMAGE_GEN_MODEL:-black-forest-labs/FLUX.2-klein-4B}
       IMAGE_GEN_DEVICE: ${IMAGE_GEN_DEVICE:-cuda}
       # Vides par défaut : imagegen applique alors le réglage propre au
-      # modèle (24 pas, guidance 7.5, 768 px pour SDXL 1.0, voir imagegen/app.py).
+      # modèle (4 pas, 768 px pour FLUX.2 klein, voir imagegen/app.py).
       IMAGE_GEN_STEPS: ${IMAGE_GEN_STEPS:-}
       IMAGE_GEN_GUIDANCE: ${IMAGE_GEN_GUIDANCE:-}
       IMAGE_GEN_SIZE: ${IMAGE_GEN_SIZE:-}
+      IMAGE_GEN_STRENGTH: ${IMAGE_GEN_STRENGTH:-}
     deploy:
       resources:
         reservations:
