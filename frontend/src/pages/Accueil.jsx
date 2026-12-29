@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { getMealPlans, getRecipes } from '../api'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { getBulkThumbnailStatus, getMealPlans, getRecipes, regenerateAllThumbnails } from '../api'
 import { basculerBloc, enregistrerBlocs, lireBlocs } from '../accueilBlocs'
 import { useAssistant } from '../assistant/Assistant'
 import { useAuth } from '../auth'
@@ -176,6 +176,7 @@ function PlayIcon({ className = 'w-3.5 h-3.5' }) {
 
 export default function Accueil() {
   const { t } = useAuth()
+  const qc = useQueryClient()
   const { ouvrir, setDraft } = useAssistant()
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
@@ -192,6 +193,29 @@ export default function Accueil() {
   const timerRef = useRef(null)
   const searchInputRef = useRef(null)
   const filtersRef = useRef(null)
+  const prevGeneratingRef = useRef(0)
+
+  const { data: thumbStatus } = useQuery({
+    queryKey: ['thumbnails-status'],
+    queryFn: getBulkThumbnailStatus,
+    refetchInterval: (q) => (q.state.data?.generating > 0 ? 3000 : false),
+  })
+
+  useEffect(() => {
+    const cur = thumbStatus?.generating || 0
+    if (cur < prevGeneratingRef.current) {
+      qc.invalidateQueries({ queryKey: ['recipes'] })
+    }
+    prevGeneratingRef.current = cur
+  }, [thumbStatus?.generating, qc])
+
+  const bulkThumbMut = useMutation({
+    mutationFn: regenerateAllThumbnails,
+    onSuccess: (data) => {
+      qc.setQueryData(['thumbnails-status'], data)
+      qc.invalidateQueries({ queryKey: ['recipes'] })
+    },
+  })
 
   const [blocs, setBlocs] = useState(lireBlocs)
   const basculer = (bloc) => {
@@ -405,7 +429,38 @@ export default function Accueil() {
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {thumbStatus && (thumbStatus.generating > 0 || thumbStatus.eligible > 0) && (
+            thumbStatus.generating > 0 ? (
+              <span
+                role="status"
+                className="h-11 px-4 rounded-full bg-orange-100 text-orange-800 border border-orange-300 text-sm font-bold inline-flex items-center gap-1.5"
+              >
+                <SparklesIcon className="w-4 h-4 animate-pulse" />
+                <span>
+                  {t(thumbStatus.generating > 1 ? 'illustrations.inProgressMany' : 'illustrations.inProgressOne', {
+                    n: thumbStatus.generating,
+                  })}
+                </span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => bulkThumbMut.mutate()}
+                disabled={bulkThumbMut.isPending}
+                className="h-11 px-4 rounded-full bg-gray-100 hover:bg-gray-200 disabled:opacity-50 text-gray-800 text-sm font-bold inline-flex items-center gap-1.5 border border-gray-100 transition-colors"
+              >
+                <SparklesIcon className="w-4 h-4 text-orange-700" />
+                <span>
+                  {bulkThumbMut.isPending
+                    ? t('illustrations.launching')
+                    : t(thumbStatus.eligible === 1 ? 'illustrations.buttonShortOne' : 'illustrations.buttonShort', {
+                      n: thumbStatus.eligible,
+                    })}
+                </span>
+              </button>
+            )
+          )}
           <div className="inline-flex p-1 rounded-full bg-gray-100 border border-gray-100" role="group">
             <button
               type="button"

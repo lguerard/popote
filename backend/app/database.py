@@ -44,6 +44,9 @@ _MIGRATIONS = (
     " NOT NULL DEFAULT false",
     "ALTER TABLE recipes ADD COLUMN IF NOT EXISTS thumbnail_error TEXT",
     "ALTER TABLE recipes ADD COLUMN IF NOT EXISTS original_thumbnail_url TEXT",
+    "ALTER TABLE recipes ADD COLUMN IF NOT EXISTS thumbnail_style_version INTEGER",
+    "UPDATE recipes SET thumbnail_style_version = 2"
+    " WHERE original_thumbnail_url IS NOT NULL AND thumbnail_style_version IS NULL",
     "ALTER TABLE recipes ADD COLUMN IF NOT EXISTS reextracting BOOLEAN"
     " NOT NULL DEFAULT false",
     "ALTER TABLE recipes ADD COLUMN IF NOT EXISTS rating INTEGER",

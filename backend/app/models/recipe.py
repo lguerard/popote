@@ -44,6 +44,7 @@ class Recipe(Base):
     category: Mapped[str | None] = mapped_column(String(50))
     thumbnail_url: Mapped[str | None] = mapped_column(Text)
     original_thumbnail_url: Mapped[str | None] = mapped_column(Text)
+    thumbnail_style_version: Mapped[int | None] = mapped_column(Integer)
     is_favorite: Mapped[bool] = mapped_column(default=False)
     notes: Mapped[str | None] = mapped_column(Text)
     nutrition: Mapped[dict | None] = mapped_column(JSONB)

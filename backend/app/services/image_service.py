@@ -103,6 +103,8 @@ async def apply_source_image(recipe, source_url: str | None, replace: bool) -> N
             delete_local_thumbnail(old_orig)
         if hasattr(recipe, "original_thumbnail_url"):
             recipe.original_thumbnail_url = None
+        if hasattr(recipe, "thumbnail_style_version"):
+            recipe.thumbnail_style_version = None
 
 
 def copy_local_thumbnail(thumbnail_url: str | None, new_recipe_id) -> str | None:
@@ -150,6 +152,10 @@ _CATEGORY_EN = {
     "apéritif": "appetizer",
     "soupe": "soup",
 }
+
+# Version courante du style d'illustration img2img. L'incrémenter rend les
+# anciennes vignettes générées de nouveau éligibles à la réanalyse en lot.
+THUMBNAIL_STYLE_VERSION = 2
 
 # Placé APRÈS la description du plat : le modèle ne lit que 77 tokens, ce
 # qui dépasse est ignoré. Le sujet d'abord, le style ensuite.

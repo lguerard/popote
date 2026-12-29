@@ -326,3 +326,150 @@ def test_thumbnail_generate_regenerate_restore_and_upload_api(monkeypatch, tmp_p
 
     asyncio.run(run())
 
+
+def test_bulk_thumbnail_regenerate_skips_latest_version_and_no_photo(monkeypatch, tmp_path):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("aiosqlite")
+
+    from fastapi import FastAPI
+    from sqlalchemy.dialects.postgresql import JSONB
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.ext.compiler import compiles
+    from sqlalchemy.pool import StaticPool
+
+    from app import database as db_mod
+    from app.api import recipes as recipes_api
+    from app.api.auth import current_user
+    from app.database import Base, get_db
+    from app.models.recipe import ExtractionStatus, Recipe
+    from app.models.user import User
+
+    @compiles(JSONB, "sqlite")
+    def _jsonb_on_sqlite(type_, compiler, **kw):
+        return "JSON"
+
+    monkeypatch.setattr(image_service.settings, "media_dir", str(tmp_path))
+    generated_titles = []
+
+    async def fake_generate(title, description, category, ingredients=None, steps=None, *, source_image, strength=None):
+        generated_titles.append(title)
+        return f"BULK_PNG_{title}".encode()
+
+    monkeypatch.setattr(image_service, "generate_recipe_image", fake_generate)
+
+    async def run():
+        engine = create_async_engine(
+            "sqlite+aiosqlite://", poolclass=StaticPool,
+            connect_args={"check_same_thread": False},
+        )
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        monkeypatch.setattr(db_mod, "AsyncSessionLocal", sessions)
+
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+
+        uid = uuid.uuid4()
+        r_plain_id = uuid.uuid4()
+        r_old_id = uuid.uuid4()
+        r_latest_id = uuid.uuid4()
+        r_no_photo_id = uuid.uuid4()
+
+        plain_url = image_service.save_thumbnail_bytes(r_plain_id, b"PLAIN_PHOTO", "jpg")
+        old_orig_url = image_service.save_thumbnail_bytes(r_old_id, b"OLD_ORIG", "jpg")
+        old_gen_url = image_service.save_thumbnail_bytes(r_old_id, b"OLD_GEN", "png")
+        latest_orig_url = image_service.save_thumbnail_bytes(r_latest_id, b"LATEST_ORIG", "jpg")
+        latest_gen_url = image_service.save_thumbnail_bytes(r_latest_id, b"LATEST_GEN", "png")
+
+        async with sessions() as db:
+            user = User(id=uid, email="chef2@ex.fr", display_name="Chef 2", password_hash="x", status="approved")
+            db.add(user)
+            db.add_all([
+                Recipe(
+                    id=r_plain_id, owner_id=uid, title="Photo brute",
+                    status=ExtractionStatus.done, ingredients=[], steps=[], tags=[],
+                    thumbnail_url=plain_url,
+                ),
+                Recipe(
+                    id=r_old_id, owner_id=uid, title="Ancien style",
+                    status=ExtractionStatus.done, ingredients=[], steps=[], tags=[],
+                    thumbnail_url=old_gen_url, original_thumbnail_url=old_orig_url,
+                    thumbnail_style_version=1,
+                ),
+                Recipe(
+                    id=r_latest_id, owner_id=uid, title="Déjà à jour",
+                    status=ExtractionStatus.done, ingredients=[], steps=[], tags=[],
+                    thumbnail_url=latest_gen_url, original_thumbnail_url=latest_orig_url,
+                    thumbnail_style_version=image_service.THUMBNAIL_STYLE_VERSION,
+                ),
+                Recipe(
+                    id=r_no_photo_id, owner_id=uid, title="Sans photo",
+                    status=ExtractionStatus.done, ingredients=[], steps=[], tags=[],
+                ),
+            ])
+            await db.commit()
+            await db.refresh(user)
+
+        async def _db():
+            async with sessions() as s:
+                yield s
+
+        app = FastAPI()
+        app.include_router(recipes_api.router, prefix="/api")
+        app.dependency_overrides[get_db] = _db
+        app.dependency_overrides[current_user] = lambda: user
+
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            # 1. Initial status
+            st = (await client.get("/api/recipes/thumbnails/status")).json()
+            assert st == {
+                "style_version": image_service.THUMBNAIL_STYLE_VERSION,
+                "eligible": 2,
+                "up_to_date": 1,
+                "without_photo": 1,
+                "generating": 0,
+                "queued": 0,
+            }
+
+            # 2. Bulk regenerate skips latest & no-photo recipes
+            res = await client.post("/api/recipes/thumbnails/regenerate-all")
+            assert res.status_code == 202
+            assert res.json()["queued"] == 2
+            assert set(generated_titles) == {"Photo brute", "Ancien style"}
+
+            rec_plain = (await client.get(f"/api/recipes/{r_plain_id}")).json()
+            rec_old = (await client.get(f"/api/recipes/{r_old_id}")).json()
+            rec_latest = (await client.get(f"/api/recipes/{r_latest_id}")).json()
+            assert rec_plain["thumbnail_style_version"] == image_service.THUMBNAIL_STYLE_VERSION
+            assert rec_plain["original_thumbnail_url"] == plain_url
+            assert rec_old["thumbnail_style_version"] == image_service.THUMBNAIL_STYLE_VERSION
+            assert rec_old["original_thumbnail_url"] == old_orig_url
+            assert rec_latest["thumbnail_url"] == latest_gen_url
+
+            # 3. Status after bulk run
+            st2 = (await client.get("/api/recipes/thumbnails/status")).json()
+            assert st2["eligible"] == 0
+            assert st2["up_to_date"] == 3
+            assert st2["without_photo"] == 1
+            assert st2["generating"] == 0
+
+            # 4. Calling again does nothing
+            generated_titles.clear()
+            res2 = await client.post("/api/recipes/thumbnails/regenerate-all")
+            assert res2.status_code == 202
+            assert res2.json()["queued"] == 0
+            assert generated_titles == []
+
+            # 5. Restoring original clears style version so it becomes eligible again
+            rest = await client.post(f"/api/recipes/{r_plain_id}/thumbnail/restore")
+            assert rest.status_code == 200
+            assert rest.json()["thumbnail_style_version"] is None
+            st3 = (await client.get("/api/recipes/thumbnails/status")).json()
+            assert st3["eligible"] == 1
+            assert st3["up_to_date"] == 2
+
+        await engine.dispose()
+
+    asyncio.run(run())
+
+

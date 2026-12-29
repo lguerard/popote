@@ -11,6 +11,8 @@ const apiMock = vi.hoisted(() => ({
   toggleFavorite: vi.fn(),
   getMealPlans: vi.fn(),
   getShoppingItems: vi.fn(),
+  getBulkThumbnailStatus: vi.fn(),
+  regenerateAllThumbnails: vi.fn(),
 }))
 
 vi.mock('../src/api', () => apiMock)
@@ -80,10 +82,28 @@ beforeEach(() => {
   apiMock.toggleFavorite.mockReset()
   apiMock.getMealPlans.mockReset()
   apiMock.getShoppingItems.mockReset()
+  apiMock.getBulkThumbnailStatus.mockReset()
+  apiMock.regenerateAllThumbnails.mockReset()
   apiMock.getRecipes.mockResolvedValue(SAMPLE_RECIPES)
   apiMock.toggleFavorite.mockResolvedValue({ ...SAMPLE_RECIPES[0], is_favorite: true })
   apiMock.getMealPlans.mockResolvedValue([])
   apiMock.getShoppingItems.mockResolvedValue({ items: [], aisles: [] })
+  apiMock.getBulkThumbnailStatus.mockResolvedValue({
+    style_version: 2,
+    eligible: 2,
+    up_to_date: 1,
+    without_photo: 0,
+    generating: 0,
+    queued: 0,
+  })
+  apiMock.regenerateAllThumbnails.mockResolvedValue({
+    style_version: 2,
+    eligible: 0,
+    up_to_date: 1,
+    without_photo: 0,
+    generating: 2,
+    queued: 2,
+  })
 })
 
 afterEach(() => {
@@ -207,5 +227,26 @@ describe('Accueil', () => {
     // Réinitialiser les filtres (2 actifs : max_time + source_type)
     fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser (2)' }))
     expect(screen.queryByRole('button', { name: /Réinitialiser/ })).toBeNull()
+  })
+
+  it('affiche le bouton de réanalyse en lot quand des photos sont éligibles et le masque si tout est à jour', async () => {
+    wrap(<Accueil />)
+    const btn = await screen.findByRole('button', { name: 'Réanalyser 2 images' })
+    fireEvent.click(btn)
+    await waitFor(() => expect(apiMock.regenerateAllThumbnails).toHaveBeenCalledTimes(1))
+    await screen.findByText('2 illustrations en cours…')
+
+    cleanup()
+    apiMock.getBulkThumbnailStatus.mockResolvedValue({
+      style_version: 2,
+      eligible: 0,
+      up_to_date: 3,
+      without_photo: 1,
+      generating: 0,
+      queued: 0,
+    })
+    wrap(<Accueil />)
+    await screen.findAllByText('Velouté de potimarron')
+    expect(screen.queryByRole('button', { name: /Réanalyser/ })).toBeNull()
   })
 })

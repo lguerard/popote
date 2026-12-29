@@ -1,6 +1,7 @@
 package com.popote.ui.screens
 
 import com.popote.data.tr
+import com.popote.data.pluriel
 import com.popote.data.HorsLigne
 import com.popote.data.Langue
 import com.popote.ui.components.BandeauHorsLigne
@@ -164,6 +165,7 @@ fun HomeScreen(
     val sort by vm.sort.collectAsState()
     val refreshing by vm.refreshing.collectAsState()
     val dashboard by vm.dashboard.collectAsState()
+    val thumbStatus by vm.thumbnailStatus.collectAsState()
     val repasChoisi by vm.repasChoisi.collectAsState()
     val shown by vm.blocks.collectAsState()
     val blocks = shown.orEmpty()
@@ -176,7 +178,10 @@ fun HomeScreen(
     var dashboardExpanded by rememberSaveable { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
 
-    LaunchedEffect(shown) { shown?.let(vm::loadDashboard) }
+    LaunchedEffect(shown) {
+        shown?.let(vm::loadDashboard)
+        vm.loadThumbnailStatus()
+    }
 
     IconesBarreEtat(claires = false)
 
@@ -191,7 +196,11 @@ fun HomeScreen(
     Scaffold { padding ->
         PullToRefreshBox(
             isRefreshing = refreshing,
-            onRefresh = { vm.load(pullToRefresh = true); shown?.let(vm::loadDashboard) },
+            onRefresh = {
+                vm.load(pullToRefresh = true)
+                shown?.let(vm::loadDashboard)
+                vm.loadThumbnailStatus()
+            },
             modifier = Modifier.padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()).fillMaxSize(),
         ) {
             LazyVerticalGrid(
@@ -242,6 +251,15 @@ fun HomeScreen(
                                     text = { Text(tr("Personnaliser l'accueil")) },
                                     leadingIcon = { Icon(Icons.Default.Tune, null) },
                                     onClick = { moreMenu = false; customizing = true },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        val el = thumbStatus?.eligible ?: 0
+                                        Text(if (el > 0) tr("Réanalyser les images ({0})", el) else tr("Réanalyser les images"))
+                                    },
+                                    leadingIcon = { Icon(Icons.Default.AutoAwesome, null) },
+                                    enabled = (thumbStatus?.eligible ?: 0) > 0 && (thumbStatus?.generating ?: 0) == 0,
+                                    onClick = { moreMenu = false; vm.regenerateAllThumbnails() },
                                 )
                                 DropdownMenuItem(
                                     text = { Text(tr("Mon année en cuisine")) },
@@ -427,6 +445,46 @@ fun HomeScreen(
                         }
                         if (hasAnyFilter) {
                             TextButton(onClick = vm::resetFilters) { Text(tr("Réinitialiser"), color = cs.error) }
+                        }
+                    }
+                }
+
+                val st = thumbStatus
+                if (st != null && (st.generating > 0 || st.eligible > 0)) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (st.generating > 0) cs.primaryContainer else cs.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth().then(
+                                if (st.generating == 0 && st.eligible > 0) Modifier.clickable { vm.regenerateAllThumbnails() } else Modifier,
+                            ),
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                if (st.generating > 0) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = cs.primary)
+                                    Text(
+                                        tr("{0} illustration{1} en cours…", st.generating, pluriel(st.generating)),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = cs.onPrimaryContainer,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                } else {
+                                    Icon(Icons.Default.AutoAwesome, null, Modifier.size(18.dp), tint = cs.primary)
+                                    Text(
+                                        tr("Réanalyser les images ({0})", st.eligible),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = cs.onSurface,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
