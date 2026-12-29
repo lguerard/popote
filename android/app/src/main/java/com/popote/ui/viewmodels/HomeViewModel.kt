@@ -107,7 +107,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val _maxTime = MutableStateFlow<Int?>(null)
     val maxTime: StateFlow<Int?> = _maxTime.asStateFlow()
 
-    // "favorites" | "never_cooked" | "cook_again" | null
+    private val _sourceType = MutableStateFlow<String?>(null)
+    val sourceType: StateFlow<String?> = _sourceType.asStateFlow()
+
+    // "favorites" | "never_cooked" | "cook_again" | "shared" | null
     private val _history = MutableStateFlow<String?>(null)
     val history: StateFlow<String?> = _history.asStateFlow()
 
@@ -123,8 +126,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            combine(_search.debounce(400), _category, _maxTime, _history, _sort) { _, _, _, _, _ -> Unit }
-                .collect { load() }
+            combine(
+                combine(_search.debounce(400), _category, _maxTime) { _, _, _ -> Unit },
+                combine(_sourceType, _history, _sort) { _, _, _ -> Unit },
+            ) { _, _ -> Unit }.collect { load() }
         }
         // Autre langue de compte : le serveur renvoie d'autres traductions.
         viewModelScope.launch { repo.langue.drop(1).collect { load() } }
@@ -148,6 +153,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 _recipes.value = repo.getRecipes(
                     search = _search.value.ifBlank { null },
                     category = _category.value,
+                    sourceType = _sourceType.value,
                     maxTime = _maxTime.value,
                     favoritesOnly = h == "favorites",
                     neverCooked = h == "never_cooked",
@@ -166,11 +172,31 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setHistory(h: String?) { _history.value = h }
     fun setSort(s: String) { _sort.value = s }
+    fun setSourceType(s: String?) { _sourceType.value = s }
 
     fun onSearchChange(q: String) { _search.value = q }
     fun setCategory(c: String?) { _category.value = c }
     fun setMaxTime(t: Int?) { _maxTime.value = t }
-    fun resetFilters() { _category.value = null; _maxTime.value = null; _history.value = null }
+    fun resetFilters() {
+        _category.value = null
+        _maxTime.value = null
+        _sourceType.value = null
+        _history.value = null
+    }
+
+    fun toggleFavorite(id: String) {
+        val current = _recipes.value.find { it.id == id } ?: return
+        val toggled = !current.is_favorite
+        _recipes.value = _recipes.value.map { if (it.id == id) it.copy(is_favorite = toggled) else it }
+        viewModelScope.launch {
+            try {
+                val updated = repo.toggleFavorite(id)
+                _recipes.value = _recipes.value.map { if (it.id == id) updated else it }
+            } catch (_: Exception) {
+                _recipes.value = _recipes.value.map { if (it.id == id) it.copy(is_favorite = current.is_favorite) else it }
+            }
+        }
+    }
 
     fun deleteRecipe(id: String) {
         viewModelScope.launch {

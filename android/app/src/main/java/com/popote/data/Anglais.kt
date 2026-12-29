@@ -6,6 +6,17 @@ package com.popote.data
 
 private val INTERFACE = mapOf(
     "Recettes" to "Recipes",
+    "Filtres" to "Filters",
+    "Temps" to "Time",
+    "Trier par" to "Sort by",
+    "Vue grille" to "Grid view",
+    "Vue liste" to "List view",
+    "Effacer la recherche" to "Clear search",
+    "Ajouter aux favoris" to "Add to favorites",
+    "Retirer des favoris" to "Remove from favorites",
+    "Tableau de bord" to "Dashboard",
+    "Rien de prévu ce soir" to "Nothing planned tonight",
+    "Toutes" to "All",
     "Frigo" to "Fridge",
     "Planning" to "Meal plan",
     "Courses" to "Shopping",

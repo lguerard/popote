@@ -14,15 +14,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -62,11 +68,13 @@ import kotlin.math.abs
 import androidx.compose.foundation.Image
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.SubcomposeAsyncImage
+import com.popote.R
 import com.popote.data.HomeBlock
 import com.popote.data.Recipe
 import com.popote.ui.components.BentoTile
 import com.popote.ui.components.LocalServerUrl
 import com.popote.ui.components.RecipeCard
+import com.popote.ui.components.RecipeListRow
 import androidx.annotation.DrawableRes
 import com.popote.ui.components.RecipePlaceholder
 import com.popote.ui.components.categoryDrawable
@@ -103,6 +111,14 @@ val HISTORY_FILTERS = listOf(
     "never_cooked" to "Jamais faites",
     "cook_again" to "À refaire",
     "shared" to "Reçues",
+)
+
+val SOURCE_FILTERS = listOf(
+    null to "Tout",
+    "video" to "Vidéo",
+    "web" to "Site",
+    "text" to "Texte",
+    "manual" to "Maison",
 )
 
 val SORTS = listOf(
@@ -143,109 +159,261 @@ fun HomeScreen(
     val search by vm.search.collectAsState()
     val selectedCategory by vm.category.collectAsState()
     val selectedMaxTime by vm.maxTime.collectAsState()
+    val selectedSource by vm.sourceType.collectAsState()
     val history by vm.history.collectAsState()
     val sort by vm.sort.collectAsState()
     val refreshing by vm.refreshing.collectAsState()
     val dashboard by vm.dashboard.collectAsState()
     val repasChoisi by vm.repasChoisi.collectAsState()
-    // null (rien d'affiché) seulement au tout premier lancement, le temps de
-    // lire les réglages : sinon un bloc masqué apparaîtrait puis disparaîtrait.
     val shown by vm.blocks.collectAsState()
     val blocks = shown.orEmpty()
     val tiles = HomeBlock.entries.filter { it != HomeBlock.TONIGHT && it in blocks }
     var sortMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     var customizing by remember { mutableStateOf(false) }
+    var filtersSheet by remember { mutableStateOf(false) }
+    var listMode by rememberSaveable { mutableStateOf(false) }
+    var dashboardExpanded by rememberSaveable { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
 
-    // À chaque retour sur l'accueil (planning et courses ont pu changer), et
-    // dès qu'un bloc est affiché ou masqué.
     LaunchedEffect(shown) { shown?.let(vm::loadDashboard) }
 
-    // Le décor monte derrière la barre d'état : ses icônes sont claires tant
-    // qu'il est en haut, même avec le thème clair.
-    val decor = HomeBlock.TONIGHT in blocks
-    val grille = rememberLazyGridState()
-    val surDecor by remember(decor) { derivedStateOf { decor && grille.firstVisibleItemIndex == 0 } }
-    IconesBarreEtat(claires = surDecor)
+    IconesBarreEtat(claires = false)
+
+    val rang = dashboard.repas.indexOfFirst { it.id == repasChoisi }.takeIf { it >= 0 } ?: dashboard.prochain
+    val currentRepas = dashboard.repas.getOrNull(rang)
+    val tonightRecipe = currentRepas?.recette?.affichee()
+    val tonightBase = tonightRecipe?.servings?.takeIf { it > 0 }
+    var tonightServings by rememberSaveable(tonightRecipe?.id) { mutableIntStateOf(tonightBase ?: 0) }
+    val secondaryCount = listOfNotNull(selectedMaxTime, selectedSource, history).size
+    val hasAnyFilter = selectedCategory != null || secondaryCount > 0
 
     Scaffold { padding ->
-        val haut = padding.calculateTopPadding()
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-        // Sur un petit écran, les boutons du décor restent au-dessus de la navigation.
-        val hauteur = (584.dp + haut).coerceAtMost(maxHeight - padding.calculateBottomPadding() + 8.dp).coerceAtLeast(440.dp + haut)
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = { vm.load(pullToRefresh = true); shown?.let(vm::loadDashboard) },
-            modifier = Modifier.padding(top = if (decor) 0.dp else haut, bottom = padding.calculateBottomPadding()).fillMaxSize(),
+            modifier = Modifier.padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()).fillMaxSize(),
         ) {
             LazyVerticalGrid(
-                state = grille,
-                columns = GridCells.Adaptive(160.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (decor) 0.dp else 8.dp, bottom = 24.dp),
+                columns = if (listMode) GridCells.Fixed(1) else GridCells.Adaptive(160.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                val entete: @Composable (Modifier) -> Unit = { m ->
-                    Row(m, verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
+                // 1. En-tête Recettes + compteur + grille/liste + assistant + menu
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            tr("Recettes"),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Black,
+                        )
+                        Surface(shape = CircleShape, color = cs.surfaceContainerHigh) {
                             Text(
-                                LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM", Langue.locale))
-                                    .replaceFirstChar { it.uppercase() },
-                                style = MaterialTheme.typography.titleSmall,
-                                color = if (decor) LocalContentColor.current else cs.onSurfaceVariant,
+                                "${recipes.size}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                             )
-                            if (!decor) Text(tr("On mange quoi ?"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { listMode = !listMode }) {
+                            Icon(
+                                if (listMode) Icons.Default.GridView else Icons.AutoMirrored.Filled.ViewList,
+                                contentDescription = tr(if (listMode) "Vue grille" else "Vue liste"),
+                            )
                         }
                         FilledIconButton(
                             onClick = onAssistantClick,
-                            modifier = Modifier.size(48.dp),
-                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = cs.inversePrimary,
-                                contentColor = cs.onPrimaryContainer),
+                            modifier = Modifier.size(44.dp),
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = cs.inversePrimary,
+                                contentColor = cs.onPrimaryContainer,
+                            ),
                         ) { Icon(Icons.Default.AutoAwesome, tr("Assistant culinaire")) }
                         Box {
-                            IconButton(onClick = { moreMenu = true }, modifier = Modifier.size(48.dp)) {
+                            IconButton(onClick = { moreMenu = true }, modifier = Modifier.size(44.dp)) {
                                 Icon(Icons.Default.MoreVert, tr("Plus"))
                             }
                             DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                                DropdownMenuItem(text = { Text(tr("Personnaliser l'accueil")) },
+                                DropdownMenuItem(
+                                    text = { Text(tr("Personnaliser l'accueil")) },
                                     leadingIcon = { Icon(Icons.Default.Tune, null) },
-                                    onClick = { moreMenu = false; customizing = true })
-                                DropdownMenuItem(text = { Text(tr("Mon année en cuisine")) }, leadingIcon = { Icon(Icons.Default.CalendarMonth, null) },
-                                    onClick = { moreMenu = false; onYearClick() })
-                                DropdownMenuItem(text = { Text(tr("Succès")) }, leadingIcon = { Icon(Icons.Default.EmojiEvents, null) },
-                                    onClick = { moreMenu = false; onAchievementsClick() })
-                                DropdownMenuItem(text = { Text(tr("Paramètres")) }, leadingIcon = { Icon(Icons.Default.Settings, null) },
-                                    onClick = { moreMenu = false; onSettingsClick() })
+                                    onClick = { moreMenu = false; customizing = true },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(tr("Mon année en cuisine")) },
+                                    leadingIcon = { Icon(Icons.Default.CalendarMonth, null) },
+                                    onClick = { moreMenu = false; onYearClick() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(tr("Succès")) },
+                                    leadingIcon = { Icon(Icons.Default.EmojiEvents, null) },
+                                    onClick = { moreMenu = false; onAchievementsClick() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(tr("Paramètres")) },
+                                    leadingIcon = { Icon(Icons.Default.Settings, null) },
+                                    onClick = { moreMenu = false; onSettingsClick() },
+                                )
                             }
                         }
                     }
                 }
 
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    if (!decor) entete(Modifier) else TonightHero(
-                        dashboard = dashboard,
-                        choisi = repasChoisi,
-                        onChoisir = { vm.repasChoisi.value = it },
-                        haut = haut,
-                        hauteur = hauteur,
-                        entete = entete,
-                        onOpen = onRecipeClick,
-                        onCook = onCook,
-                        onPlan = { onOpenTab("planning") },
-                        onIdea = onAssistantClick,
-                    )
+                // 2. Ruban compact « Ce soir » (remplace le grand décor en haut)
+                if (HomeBlock.TONIGHT in blocks) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        SlimTonightRibbon(
+                            repasType = currentRepas?.type,
+                            recipe = tonightRecipe,
+                            onOpen = onRecipeClick,
+                            onCook = { id -> onCook(id, if (tonightBase != null) tonightServings else 0) },
+                            onPlan = { onOpenTab("planning") },
+                            onIdea = onAssistantClick,
+                        )
+                    }
                 }
 
-                if (tiles.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                    ShortcutTiles(tiles, dashboard, onOpenTab = onOpenTab, onAssistant = onAssistantClick)
+                // 3. Recherche + bouton Importer
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextField(
+                            value = search,
+                            onValueChange = vm::onSearchChange,
+                            placeholder = { Text(tr("Un plat, un ingrédient, « sans four »…"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingIcon = { Icon(Icons.Default.Search, null) },
+                            trailingIcon = if (search.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { vm.onSearchChange("") }) {
+                                        Icon(Icons.Default.Close, tr("Effacer la recherche"))
+                                    }
+                                }
+                            } else null,
+                            singleLine = true,
+                            shape = CircleShape,
+                            colors = TextFieldDefaults.colors(
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                                unfocusedContainerColor = cs.surfaceContainerHigh,
+                                focusedContainerColor = cs.surfaceContainerHigh,
+                            ),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(
+                            onClick = onAddClick,
+                            contentPadding = PaddingValues(start = 14.dp, end = 16.dp),
+                            modifier = Modifier.height(52.dp),
+                        ) {
+                            Icon(Icons.Default.Add, null, Modifier.size(20.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(tr("Importer"), fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                        }
+                    }
                 }
 
+                // 4. Catégories peintes + Favoris
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(tr("Recettes"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black,
-                            modifier = Modifier.weight(1f))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RoundChip(
+                            label = tr("Tout"),
+                            selected = selectedCategory == null && history != "favorites",
+                            onClick = {
+                                vm.setCategory(null)
+                                if (history == "favorites") vm.setHistory(null)
+                            },
+                        )
+                        Surface(
+                            onClick = { vm.setHistory(if (history == "favorites") null else "favorites") },
+                            shape = CircleShape,
+                            color = if (history == "favorites") heroColors().container else cs.surface,
+                            contentColor = if (history == "favorites") heroColors().content else cs.onSurface,
+                            border = if (history == "favorites") null else BorderStroke(1.5.dp, cs.outlineVariant),
+                            modifier = Modifier.height(44.dp),
+                        ) {
+                            Row(
+                                Modifier.padding(start = 12.dp, end = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    Icons.Default.Favorite,
+                                    contentDescription = null,
+                                    tint = if (history == "favorites") heroColors().content else cs.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(tr("Favoris"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        CATEGORIES.filter { it.value != null }.forEach { cat ->
+                            RoundChip(
+                                label = tr(cat.label),
+                                selected = selectedCategory == cat.value,
+                                onClick = { vm.setCategory(if (selectedCategory == cat.value) null else cat.value) },
+                                iconRes = cat.value?.let(::categoryDrawable),
+                            )
+                        }
+                    }
+                }
+
+                // 5. Barre compacte de filtres intelligents, feuille Filtres et tri
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RoundChip(
+                            label = tr("≤ 30 min"),
+                            selected = selectedMaxTime == 30,
+                            onClick = { vm.setMaxTime(if (selectedMaxTime == 30) null else 30) },
+                            tonal = true,
+                        )
+                        RoundChip(
+                            label = tr("À refaire"),
+                            selected = history == "cook_again",
+                            onClick = { vm.setHistory(if (history == "cook_again") null else "cook_again") },
+                            tonal = true,
+                        )
+                        RoundChip(
+                            label = tr("Jamais faites"),
+                            selected = history == "never_cooked",
+                            onClick = { vm.setHistory(if (history == "never_cooked") null else "never_cooked") },
+                            tonal = true,
+                        )
+                        Surface(
+                            onClick = { filtersSheet = true },
+                            shape = CircleShape,
+                            color = if (secondaryCount > 0) cs.primaryContainer else cs.surface,
+                            contentColor = if (secondaryCount > 0) cs.onPrimaryContainer else cs.onSurface,
+                            border = if (secondaryCount > 0) null else BorderStroke(1.5.dp, cs.outlineVariant),
+                            modifier = Modifier.height(44.dp),
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(Icons.Default.Tune, null, Modifier.size(18.dp))
+                                Text(tr("Filtres"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                if (secondaryCount > 0) {
+                                    Surface(shape = CircleShape, color = cs.primary, contentColor = cs.onPrimary) {
+                                        Text(
+                                            "$secondaryCount",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Box {
                             IconButton(onClick = { sortMenu = true }) { Icon(Icons.Default.SwapVert, tr("Trier")) }
                             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
@@ -257,63 +425,8 @@ fun HomeScreen(
                                 }
                             }
                         }
-                        Button(onClick = onAddClick, contentPadding = PaddingValues(start = 14.dp, end = 18.dp),
-                            modifier = Modifier.height(48.dp)) {
-                            Icon(Icons.Default.Add, null, Modifier.size(20.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(tr("Importer"), fontWeight = FontWeight.ExtraBold)
-                        }
-                    }
-                }
-
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    TextField(
-                        value = search,
-                        onValueChange = vm::onSearchChange,
-                        placeholder = { Text(tr("Un plat, un ingrédient, « sans four »…")) },
-                        leadingIcon = { Icon(Icons.Default.Search, null) },
-                        singleLine = true,
-                        shape = CircleShape,
-                        colors = TextFieldDefaults.colors(
-                            focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                            unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                            unfocusedContainerColor = cs.surfaceContainerHigh,
-                            focusedContainerColor = cs.surfaceContainerHigh,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            CATEGORIES.forEach { cat ->
-                                RoundChip(
-                                    label = tr(cat.label),
-                                    selected = selectedCategory == cat.value,
-                                    onClick = { vm.setCategory(cat.value) },
-                                    iconRes = cat.value?.let(::categoryDrawable),
-                                )
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            TIME_FILTERS.filter { it.value != null }.forEach { t ->
-                                RoundChip(tr(t.label), selected = selectedMaxTime == t.value,
-                                    onClick = { vm.setMaxTime(if (selectedMaxTime == t.value) null else t.value) }, tonal = true)
-                            }
-                            HISTORY_FILTERS.forEach { (value, label) ->
-                                RoundChip(tr(label), selected = history == value,
-                                    onClick = { vm.setHistory(if (history == value) null else value) }, tonal = true)
-                            }
-                            if (selectedCategory != null || selectedMaxTime != null || history != null) {
-                                TextButton(onClick = vm::resetFilters) { Text(tr("Réinitialiser"), color = cs.error) }
-                            }
+                        if (hasAnyFilter) {
+                            TextButton(onClick = vm::resetFilters) { Text(tr("Réinitialiser"), color = cs.error) }
                         }
                     }
                 }
@@ -322,6 +435,7 @@ fun HomeScreen(
                     BandeauHorsLigne(onRetry = { vm.load(pullToRefresh = true) })
                 }
 
+                // 6. Catalogue des recettes (directement visible au-dessus de la ligne de flottaison)
                 when {
                     isLoading -> item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
@@ -329,35 +443,250 @@ fun HomeScreen(
                         }
                     }
                     error != null -> item(span = { GridItemSpan(maxLineSpan) }) {
-                        Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
                             Text(error!!, style = MaterialTheme.typography.bodyLarge, color = cs.error)
                             Button(onClick = { vm.load() }) { Text(tr("Réessayer")) }
                         }
                     }
                     recipes.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
-                        Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Image(
+                                painter = painterResource(categoryDrawable(selectedCategory)),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(88.dp),
+                            )
                             Text(tr("Aucune recette"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text(tr("Importez-en une depuis une vidéo, un site ou une photo."), style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant)
+                            Text(
+                                tr("Importez-en une depuis une vidéo, un site ou une photo."),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant,
+                            )
+                            if (hasAnyFilter || search.isNotEmpty()) {
+                                Button(onClick = { vm.resetFilters(); vm.onSearchChange("") }) {
+                                    Text(tr("Réinitialiser"))
+                                }
+                            }
                         }
                     }
+                    listMode -> items(recipes, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { recipe ->
+                        RecipeListRow(
+                            recipe = recipe,
+                            onClick = { onRecipeClick(recipe.id) },
+                            onToggleFavorite = { vm.toggleFavorite(recipe.id) },
+                        )
+                    }
                     else -> items(recipes, key = { it.id }) { recipe ->
-                        RecipeCard(recipe = recipe, onClick = { onRecipeClick(recipe.id) })
+                        RecipeCard(
+                            recipe = recipe,
+                            onClick = { onRecipeClick(recipe.id) },
+                            onToggleFavorite = { vm.toggleFavorite(recipe.id) },
+                        )
+                    }
+                }
+
+                // 7. Tableau de bord repliable sous les recettes
+                if (HomeBlock.TONIGHT in blocks || tiles.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { dashboardExpanded = !dashboardExpanded }
+                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    tr("Tableau de bord"),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(
+                                    if (dashboardExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = tr("Tableau de bord"),
+                                    tint = cs.onSurfaceVariant,
+                                )
+                            }
+                            if (dashboardExpanded) {
+                                if (tiles.isNotEmpty()) {
+                                    ShortcutTiles(tiles, dashboard, onOpenTab = onOpenTab, onAssistant = onAssistantClick)
+                                }
+                                if (HomeBlock.TONIGHT in blocks && tonightRecipe != null && tonightRecipe.ingredients.isNotEmpty()) {
+                                    TonightIngredients(tonightRecipe, tonightBase, tonightServings) { tonightServings = it }
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
-        // Une fois le décor passé, l'heure et la batterie restent lisibles.
-        if (decor && !surDecor) Box(Modifier.fillMaxWidth().height(haut).background(cs.background.copy(alpha = 0.94f)))
+    }
+
+    if (filtersSheet) {
+        ModalBottomSheet(onDismissRequest = { filtersSheet = false }) {
+            Column(
+                Modifier.padding(start = 24.dp, end = 24.dp, bottom = 28.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Filtres"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    if (hasAnyFilter) {
+                        TextButton(onClick = vm::resetFilters) { Text(tr("Réinitialiser"), color = cs.error) }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("Temps"), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TIME_FILTERS.forEach { t ->
+                            RoundChip(tr(t.label), selected = selectedMaxTime == t.value, onClick = { vm.setMaxTime(t.value) }, tonal = true)
+                        }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("Source"), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SOURCE_FILTERS.forEach { (value, label) ->
+                            RoundChip(tr(label), selected = selectedSource == value, onClick = { vm.setSourceType(value) }, tonal = true)
+                        }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("Historique"), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RoundChip(tr("Toutes"), selected = history == null, onClick = { vm.setHistory(null) }, tonal = true)
+                        HISTORY_FILTERS.forEach { (value, label) ->
+                            RoundChip(tr(label), selected = history == value, onClick = { vm.setHistory(value) }, tonal = true)
+                        }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("Trier par"), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SORTS.forEach { (value, label) ->
+                            RoundChip(tr(label), selected = sort == value, onClick = { vm.setSort(value) }, tonal = true)
+                        }
+                    }
+                }
+            }
         }
     }
 
-    // Mêmes réglages que dans Paramètres, mais l'accueil reste visible
-    // derrière : chaque interrupteur s'y voit aussitôt.
     if (customizing) {
         ModalBottomSheet(onDismissRequest = { customizing = false }) {
             HomeLayoutSection(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp))
+        }
+    }
+}
+
+/** Ruban compact du repas prévu, placé au-dessus de la recherche sans masquer les recettes. */
+@Composable
+private fun SlimTonightRibbon(
+    repasType: String?,
+    recipe: Recipe?,
+    onOpen: (String) -> Unit,
+    onCook: (String) -> Unit,
+    onPlan: () -> Unit,
+    onIdea: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = cs.surfaceContainerHigh,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth().then(
+            if (recipe != null) Modifier.clickable { onOpen(recipe.id) } else Modifier,
+        ),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (recipe != null) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                    val image = imageUrl(recipe.thumbnail_url, LocalServerUrl.current)
+                    if (image != null) {
+                        SubcomposeAsyncImage(
+                            model = image,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                            error = { RecipePlaceholder(recipe.category) },
+                            loading = { RecipePlaceholder(recipe.category) },
+                        )
+                    } else {
+                        RecipePlaceholder(recipe.category)
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        when (repasType) {
+                            "petit-déjeuner" -> tr("Ce matin · petit-déjeuner")
+                            "déjeuner" -> tr("Ce midi · déjeuner")
+                            "snack" -> tr("Aujourd'hui · goûter")
+                            else -> tr("Ce soir · dîner")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        recipe.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                FilledTonalButton(
+                    onClick = { onCook(recipe.id) },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier.height(38.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = cs.primary,
+                        contentColor = cs.onPrimary,
+                    ),
+                ) {
+                    Icon(Icons.Default.PlayArrow, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(tr("Cuisiner"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                }
+            } else {
+                Image(
+                    painter = painterResource(R.drawable.cat_plat),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(34.dp),
+                )
+                Text(
+                    tr("Rien de prévu ce soir"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                TextButton(onClick = onPlan) {
+                    Text(tr("Planifier"), fontWeight = FontWeight.Bold)
+                }
+                FilledTonalIconButton(onClick = onIdea, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Default.AutoAwesome, tr("Une idée ?"), Modifier.size(18.dp))
+                }
+            }
         }
     }
 }
