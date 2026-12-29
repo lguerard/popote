@@ -135,7 +135,7 @@ describe('categories helper', () => {
 describe('CarteRecette', () => {
   it('déduplique les dessins d’ingrédients et privilégie les spécifiques', () => {
     const res = ingredientsApercu([
-      { name: 'cornichon' }, // bocal (générique)
+      { name: 'câpres' }, // bocal (générique)
       { name: 'tomate' },
       { name: 'tomate cerise' }, // même dessin tomate
       { name: 'ail' },
