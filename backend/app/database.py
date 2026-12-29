@@ -43,6 +43,7 @@ _MIGRATIONS = (
     "ALTER TABLE recipes ADD COLUMN IF NOT EXISTS thumbnail_generating BOOLEAN"
     " NOT NULL DEFAULT false",
     "ALTER TABLE recipes ADD COLUMN IF NOT EXISTS thumbnail_error TEXT",
+    "ALTER TABLE recipes ADD COLUMN IF NOT EXISTS original_thumbnail_url TEXT",
     "ALTER TABLE recipes ADD COLUMN IF NOT EXISTS reextracting BOOLEAN"
     " NOT NULL DEFAULT false",
     "ALTER TABLE recipes ADD COLUMN IF NOT EXISTS rating INTEGER",

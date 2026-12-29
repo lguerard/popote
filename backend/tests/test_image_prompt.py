@@ -1,7 +1,10 @@
 import asyncio
+import base64
 import json
+import uuid
 
 import httpx
+import pytest
 
 from app.services import image_service, llm_service
 
@@ -12,7 +15,9 @@ def test_prompt_puts_visual_description_before_style():
         "Mousse au chocolat", "dessert", [],
     )
     assert prompt.startswith("A glass cup of dark chocolate mousse dusted with cocoa powder. ")
-    assert "food photography" in prompt
+    assert "gouache" in prompt
+    assert "watercolor" in prompt
+    assert "stock photo" in image_service.NEGATIVE_PROMPT
 
 
 def test_fallback_prompt_is_short_and_in_english_structure():
@@ -45,7 +50,14 @@ def test_image_description_input_uses_last_steps_for_plating():
     assert "Battre les œufs" not in text
 
 
-def test_generation_frees_the_gpu_then_sends_the_llm_prompt(monkeypatch):
+def test_generation_requires_source_image():
+    with pytest.raises(ValueError, match="photo du plat"):
+        asyncio.run(image_service.generate_recipe_image(
+            "Ratatouille", None, "plat", [], [], source_image=b"",
+        ))
+
+
+def test_generation_frees_the_gpu_then_sends_the_llm_prompt_and_source_image(monkeypatch):
     calls = []
 
     async def fake_describe(*args):
@@ -60,6 +72,7 @@ def test_generation_frees_the_gpu_then_sends_the_llm_prompt(monkeypatch):
         body = json.loads(request.content)
         assert body["prompt"].startswith("A bowl of ratatouille topped with basil. ")
         assert body["negative_prompt"]
+        assert base64.b64decode(body["image_base64"]) == b"FAKE_JPEG"
         return httpx.Response(200, content=b"PNG")
 
     real_client = httpx.AsyncClient
@@ -69,7 +82,9 @@ def test_generation_frees_the_gpu_then_sends_the_llm_prompt(monkeypatch):
         image_service.httpx, "AsyncClient",
         lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw),
     )
-    image = asyncio.run(image_service.generate_recipe_image("Ratatouille", None, "plat", [], []))
+    image = asyncio.run(image_service.generate_recipe_image(
+        "Ratatouille", None, "plat", [], [], source_image=b"FAKE_JPEG",
+    ))
     assert image == b"PNG"
     assert calls == ["describe", "unload", "imagegen"]
 
@@ -84,7 +99,9 @@ def test_generation_falls_back_when_the_llm_is_down(monkeypatch):
     prompts = []
 
     def handler(request):
-        prompts.append(json.loads(request.content)["prompt"])
+        body = json.loads(request.content)
+        prompts.append(body["prompt"])
+        assert base64.b64decode(body["image_base64"]) == b"REAL_PHOTO"
         return httpx.Response(200, content=b"PNG")
 
     real_client = httpx.AsyncClient
@@ -94,14 +111,35 @@ def test_generation_falls_back_when_the_llm_is_down(monkeypatch):
         image_service.httpx, "AsyncClient",
         lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw),
     )
-    asyncio.run(image_service.generate_recipe_image("Crêpes", None, "dessert", [{"name": "farine"}]))
+    asyncio.run(image_service.generate_recipe_image(
+        "Crêpes", None, "dessert", [{"name": "farine"}], source_image=b"REAL_PHOTO",
+    ))
     assert prompts[0].startswith("Crêpes, a dessert with farine, served on a plate")
 
 
+def test_load_source_image_reads_local_and_persists_external(monkeypatch, tmp_path):
+    _serve_image(monkeypatch, tmp_path)
+    local_url = image_service.save_thumbnail_bytes("r1", b"LOCAL_BYTES", "png")
+
+    data, preserved, newly_saved = asyncio.run(image_service.load_source_image("r1", local_url))
+    assert data == b"LOCAL_BYTES"
+    assert preserved == local_url
+    assert newly_saved is False
+
+    ext_data, ext_saved_url, ext_newly_saved = asyncio.run(
+        image_service.load_source_image("r1", "https://cdn.example/dish.jpg")
+    )
+    assert ext_data == b"JPEG"
+    assert ext_saved_url.startswith("/media/recipes/r1-") and ext_saved_url.endswith(".jpg")
+    assert ext_newly_saved is True
+    assert (tmp_path / ext_saved_url.removeprefix("/media/")).read_bytes() == b"JPEG"
+
+
 class _Recipe:
-    def __init__(self, thumbnail_url):
+    def __init__(self, thumbnail_url, original_thumbnail_url=None):
         self.id = "r1"
         self.thumbnail_url = thumbnail_url
+        self.original_thumbnail_url = original_thumbnail_url
 
 
 def _serve_image(monkeypatch, tmp_path, content_type="image/jpeg", status=200):
@@ -120,14 +158,18 @@ def _serve_image(monkeypatch, tmp_path, content_type="image/jpeg", status=200):
 def test_reextraction_keeps_a_user_image_unless_asked(monkeypatch, tmp_path):
     _serve_image(monkeypatch, tmp_path)
     old = image_service.save_thumbnail_bytes("r1", b"old", "png")
-    recipe = _Recipe(old)
+    orig = image_service.save_thumbnail_bytes("r1", b"orig", "jpg")
+    recipe = _Recipe(old, original_thumbnail_url=orig)
     asyncio.run(image_service.apply_source_image(recipe, "https://cdn.example/a.jpg", replace=False))
     assert recipe.thumbnail_url == old
+    assert recipe.original_thumbnail_url == orig
 
     asyncio.run(image_service.apply_source_image(recipe, "https://cdn.example/a.jpg", replace=True))
     assert recipe.thumbnail_url.startswith("/media/recipes/r1-") and recipe.thumbnail_url.endswith(".jpg")
+    assert recipe.original_thumbnail_url is None
     assert (tmp_path / recipe.thumbnail_url.removeprefix("/media/")).read_bytes() == b"JPEG"
     assert not (tmp_path / old.removeprefix("/media/")).exists()
+    assert not (tmp_path / orig.removeprefix("/media/")).exists()
 
 
 def test_reextraction_stores_expiring_source_images_locally(monkeypatch, tmp_path):
@@ -145,3 +187,142 @@ def test_reextraction_falls_back_to_the_link_when_download_fails(monkeypatch, tm
 
     asyncio.run(image_service.apply_source_image(recipe, None, replace=True))
     assert recipe.thumbnail_url == "https://exemple.fr/img"
+
+
+def test_thumbnail_generate_regenerate_restore_and_upload_api(monkeypatch, tmp_path):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("aiosqlite")
+
+    from fastapi import FastAPI
+    from sqlalchemy.dialects.postgresql import JSONB
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.ext.compiler import compiles
+    from sqlalchemy.pool import StaticPool
+
+    from app import database as db_mod
+    from app.api import recipes as recipes_api
+    from app.api.auth import current_user
+    from app.database import Base, get_db
+    from app.models.recipe import ExtractionStatus, Recipe
+    from app.models.user import User
+
+    @compiles(JSONB, "sqlite")
+    def _jsonb_on_sqlite(type_, compiler, **kw):
+        return "JSON"
+
+    monkeypatch.setattr(image_service.settings, "media_dir", str(tmp_path))
+
+    seen_sources = []
+    gen_counter = [0]
+
+    async def fake_generate(title, description, category, ingredients=None, steps=None, *, source_image, strength=None):
+        seen_sources.append(source_image)
+        gen_counter[0] += 1
+        return f"GEN_PNG_{gen_counter[0]}".encode()
+
+    monkeypatch.setattr(image_service, "generate_recipe_image", fake_generate)
+
+    async def run():
+        engine = create_async_engine(
+            "sqlite+aiosqlite://", poolclass=StaticPool,
+            connect_args={"check_same_thread": False},
+        )
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        monkeypatch.setattr(db_mod, "AsyncSessionLocal", sessions)
+
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+
+        uid = uuid.uuid4()
+        r_no_photo_id = uuid.uuid4()
+        r_photo_id = uuid.uuid4()
+        orig_url = image_service.save_thumbnail_bytes(r_photo_id, b"ORIGINAL_PHOTO", "jpg")
+
+        async with sessions() as db:
+            user = User(id=uid, email="chef@ex.fr", display_name="Chef", password_hash="x", status="approved")
+            db.add(user)
+            db.add(Recipe(
+                id=r_no_photo_id, owner_id=uid, title="Sans photo",
+                status=ExtractionStatus.done, ingredients=[], steps=[], tags=[],
+            ))
+            db.add(Recipe(
+                id=r_photo_id, owner_id=uid, title="Avec photo",
+                status=ExtractionStatus.done, ingredients=[], steps=[], tags=[],
+                thumbnail_url=orig_url,
+            ))
+            await db.commit()
+            await db.refresh(user)
+
+        async def _db():
+            async with sessions() as s:
+                yield s
+
+        app = FastAPI()
+        app.include_router(recipes_api.router, prefix="/api")
+        app.dependency_overrides[get_db] = _db
+        app.dependency_overrides[current_user] = lambda: user
+
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            # 1. Refused without a real dish photo
+            res = await client.post(f"/api/recipes/{r_no_photo_id}/thumbnail/generate")
+            assert res.status_code == 400
+            assert "photo" in res.json()["detail"].lower()
+
+            # 2. Restore refused when no original exists
+            res = await client.post(f"/api/recipes/{r_photo_id}/thumbnail/restore")
+            assert res.status_code == 400
+
+            # 3. First generation uses original photo and preserves it
+            res = await client.post(f"/api/recipes/{r_photo_id}/thumbnail/generate")
+            assert res.status_code == 202
+            rec = (await client.get(f"/api/recipes/{r_photo_id}")).json()
+            assert rec["original_thumbnail_url"] == orig_url
+            first_gen = rec["thumbnail_url"]
+            assert first_gen != orig_url
+            assert seen_sources == [b"ORIGINAL_PHOTO"]
+            assert (tmp_path / orig_url.removeprefix("/media/")).is_file()
+            assert (tmp_path / first_gen.removeprefix("/media/")).read_bytes() == b"GEN_PNG_1"
+
+            # 4. Regenerating uses original_thumbnail_url (NOT first_gen) and deletes first_gen
+            res = await client.post(f"/api/recipes/{r_photo_id}/thumbnail/generate")
+            assert res.status_code == 202
+            rec2 = (await client.get(f"/api/recipes/{r_photo_id}")).json()
+            second_gen = rec2["thumbnail_url"]
+            assert rec2["original_thumbnail_url"] == orig_url
+            assert second_gen != first_gen and second_gen != orig_url
+            assert seen_sources == [b"ORIGINAL_PHOTO", b"ORIGINAL_PHOTO"]
+            assert not (tmp_path / first_gen.removeprefix("/media/")).exists()
+            assert (tmp_path / second_gen.removeprefix("/media/")).read_bytes() == b"GEN_PNG_2"
+
+            # 5. Restore puts original back, clears original_thumbnail_url, deletes second_gen
+            res = await client.post(f"/api/recipes/{r_photo_id}/thumbnail/restore")
+            assert res.status_code == 200
+            restored = res.json()
+            assert restored["thumbnail_url"] == orig_url
+            assert restored["original_thumbnail_url"] is None
+            assert not (tmp_path / second_gen.removeprefix("/media/")).exists()
+            assert (tmp_path / orig_url.removeprefix("/media/")).is_file()
+
+            # 6. Upload after generating clears original_thumbnail_url and deletes both old files
+            res = await client.post(f"/api/recipes/{r_photo_id}/thumbnail/generate")
+            assert res.status_code == 202
+            rec3 = (await client.get(f"/api/recipes/{r_photo_id}")).json()
+            third_gen = rec3["thumbnail_url"]
+            assert rec3["original_thumbnail_url"] == orig_url
+
+            res = await client.post(
+                f"/api/recipes/{r_photo_id}/thumbnail",
+                files={"file": ("new.png", b"NEW_UPLOAD", "image/png")},
+            )
+            assert res.status_code == 200
+            uploaded = res.json()
+            assert uploaded["original_thumbnail_url"] is None
+            assert uploaded["thumbnail_url"] not in (orig_url, third_gen)
+            assert not (tmp_path / orig_url.removeprefix("/media/")).exists()
+            assert not (tmp_path / third_gen.removeprefix("/media/")).exists()
+
+        await engine.dispose()
+
+    asyncio.run(run())
+

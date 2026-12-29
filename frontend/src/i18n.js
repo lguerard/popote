@@ -555,7 +555,10 @@ const fr = {
   modifier: {
     changeImage: '📷 Changer l’image',
     generating: 'Génération…',
-    generateAi: '🪄 Générer avec l’IA',
+    generateAi: '🪄 Illustrer le plat (IA)',
+    generateNeedsPhoto: 'Ajoutez d’abord une photo du plat pour générer une illustration basée dessus.',
+    restoreOriginal: '↩️ Revenir à l’image d’origine',
+    restoring: 'Restauration…',
     generateHint: 'Peut prendre plusieurs minutes la première fois (téléchargement du modèle).',
     imageError: 'Erreur lors de la mise à jour de l’image.',
     cancel: '← Annuler',
@@ -1345,7 +1348,10 @@ const en = {
   modifier: {
     changeImage: '📷 Change image',
     generating: 'Generating…',
-    generateAi: '🪄 Generate with AI',
+    generateAi: '🪄 Illustrate dish (AI)',
+    generateNeedsPhoto: 'Add a photo of the dish first to generate an illustration based on it.',
+    restoreOriginal: '↩️ Restore original image',
+    restoring: 'Restoring…',
     generateHint: 'May take several minutes the first time (downloading the model).',
     imageError: 'Error while updating the image.',
     cancel: '← Cancel',

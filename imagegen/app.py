@@ -10,15 +10,18 @@ résident en permanence dépasserait le budget VRAM disponible.
 """
 
 import asyncio
+import base64
 import gc
 import io
 import logging
+import math
 import os
 
 import torch
-from diffusers import AutoPipelineForText2Image
+from diffusers import AutoPipelineForImage2Image, AutoPipelineForText2Image
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import Response
+from PIL import Image, ImageOps
 from pydantic import BaseModel
 
 logging.basicConfig(level=logging.INFO)
@@ -48,6 +51,7 @@ PRESET = _PRESETS.get(MODEL_ID, _DEFAULT_PRESET)
 STEPS = _setting("steps", PRESET["steps"], int)
 GUIDANCE = _setting("guidance", PRESET["guidance"], float)
 SIZE = _setting("size", PRESET["size"], int)
+IMG2IMG_STRENGTH = _setting("strength", 0.62, float)
 
 app = FastAPI(title="Popote Image Generator")
 
@@ -57,14 +61,24 @@ class GenerateRequest(BaseModel):
     negative_prompt: str | None = None
     width: int | None = None
     height: int | None = None
+    image_base64: str | None = None
+    strength: float | None = None
 
 
-def _load_pipeline(device: str):
+def _decode_init_image(image_base64: str, width: int, height: int) -> Image.Image:
+    raw = base64.b64decode(image_base64)
+    img = Image.open(io.BytesIO(raw))
+    img = ImageOps.exif_transpose(img).convert("RGB")
+    return ImageOps.fit(img, (width, height), method=Image.Resampling.LANCZOS)
+
+
+def _load_pipeline(device: str, *, img2img: bool = False):
     dtype = torch.float16 if device == "cuda" else torch.float32
     kwargs = {"torch_dtype": dtype}
     if device == "cuda":
         kwargs["variant"] = "fp16"
-    pipe = AutoPipelineForText2Image.from_pretrained(MODEL_ID, **kwargs)
+    cls = AutoPipelineForImage2Image if img2img else AutoPipelineForText2Image
+    pipe = cls.from_pretrained(MODEL_ID, **kwargs)
     pipe = pipe.to(device)
     if device == "cuda" and hasattr(pipe, "enable_vae_tiling"):
         # Décodage VAE par tuiles : le pic de VRAM de la dernière étape
@@ -79,8 +93,13 @@ def _generate_sync(req: GenerateRequest) -> bytes:
     if device != REQUESTED_DEVICE:
         logger.warning("CUDA demandé mais indisponible — bascule sur CPU (très lent).")
 
+    width = req.width or SIZE
+    height = req.height or SIZE
+    use_img2img = bool(req.image_base64)
+    init_image = _decode_init_image(req.image_base64, width, height) if use_img2img else None
+
     try:
-        pipe = _load_pipeline(device)
+        pipe = _load_pipeline(device, img2img=use_img2img)
     except Exception:
         if device != "cuda":
             raise
@@ -88,18 +107,35 @@ def _generate_sync(req: GenerateRequest) -> bytes:
         # repli CPU plutôt que de faire échouer toute la génération.
         logger.exception("Échec du chargement du modèle sur GPU — repli sur CPU.")
         device = "cpu"
-        pipe = _load_pipeline(device)
+        pipe = _load_pipeline(device, img2img=use_img2img)
 
     try:
-        image = pipe(
-            prompt=req.prompt,
-            negative_prompt=req.negative_prompt if GUIDANCE > 1 else None,
-            num_inference_steps=STEPS,
-            guidance_scale=GUIDANCE,
-            width=req.width or SIZE,
-            height=req.height or SIZE,
-        ).images[0]
-        logger.info("Image générée sur %s (%s, %d pas)", device, MODEL_ID, STEPS)
+        neg = req.negative_prompt if GUIDANCE > 1 else None
+        if use_img2img:
+            strength = max(0.05, min(0.95, req.strength if req.strength is not None else IMG2IMG_STRENGTH))
+            # AutoPipelineForImage2Image exécute int(steps * strength) pas :
+            # on compense pour conserver au moins STEPS pas effectifs (critique
+            # pour sdxl-turbo à 4 pas).
+            steps = max(STEPS, math.ceil(STEPS / strength))
+            image = pipe(
+                prompt=req.prompt,
+                image=init_image,
+                strength=strength,
+                negative_prompt=neg,
+                num_inference_steps=steps,
+                guidance_scale=GUIDANCE,
+            ).images[0]
+            logger.info("Image générée (img2img, strength=%.2f) sur %s (%s, %d pas)", strength, device, MODEL_ID, steps)
+        else:
+            image = pipe(
+                prompt=req.prompt,
+                negative_prompt=neg,
+                num_inference_steps=STEPS,
+                guidance_scale=GUIDANCE,
+                width=width,
+                height=height,
+            ).images[0]
+            logger.info("Image générée sur %s (%s, %d pas)", device, MODEL_ID, STEPS)
     finally:
         # Jamais gardé entre deux images : rendu tout de suite au GPU
         # partagé (Ollama, Whisper, autres services), rechargé à la demande.
@@ -133,5 +169,6 @@ async def generate(req: GenerateRequest):
 async def health():
     return {
         "status": "ok", "model": MODEL_ID, "steps": STEPS, "guidance": GUIDANCE,
-        "size": SIZE, "cuda_available": torch.cuda.is_available(),
+        "size": SIZE, "img2img": True, "strength": IMG2IMG_STRENGTH,
+        "cuda_available": torch.cuda.is_available(),
     }

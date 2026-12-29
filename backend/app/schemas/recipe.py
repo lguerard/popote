@@ -122,6 +122,7 @@ class RecipeOut(RecipeBase):
     progress_message: str | None = None
     thumbnail_generating: bool = False
     thumbnail_error: str | None = None
+    original_thumbnail_url: str | None = None
     similar_recipe_id: uuid.UUID | None = None
     reextracting: bool = False
     rating: int | None = None

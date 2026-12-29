@@ -319,6 +319,7 @@ class RecipeRepository(private val context: Context) {
     suspend fun unshareRecipe(id: String): Recipe = api().unshareRecipe(id)
     suspend fun reextract(id: String, replaceImage: Boolean): Recipe = api().reextract(id, replaceImage)
     suspend fun generateImage(id: String): Recipe = api().generateImage(id)
+    suspend fun restoreImage(id: String): Recipe = api().restoreImage(id)
 
     // Frigo
     suspend fun getPantry(): List<PantryItem> = api().getPantry()

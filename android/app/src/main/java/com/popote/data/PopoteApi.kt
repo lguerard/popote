@@ -96,6 +96,9 @@ interface PopoteApi {
     @POST("api/recipes/{id}/thumbnail/generate")
     suspend fun generateImage(@Path("id") id: String): Recipe
 
+    @POST("api/recipes/{id}/thumbnail/restore")
+    suspend fun restoreImage(@Path("id") id: String): Recipe
+
     @POST("api/recipes/{id}/reextract")
     suspend fun reextract(@Path("id") id: String, @Query("replace_image") replaceImage: Boolean): Recipe
 
