@@ -8,7 +8,17 @@ const IMAGES = Object.fromEntries(Object.entries(import.meta.glob('../img/*.webp
 
 // Hauteur sur l'étagère, quand elle n'est pas de 58 : un œuf est plus petit
 // qu'une bouteille.
-const HAUTEURS = { oeuf: 42, ail: 52, citron: 46, champignon: 46, patate: 46, tomate: 50, beurre: 38, poisson: 32, viande: 46, fromage: 46, huile: 74, lait: 74, sac: 66, bocal: 62, courgette: 62, avocat: 46, pain: 48, pates: 66, chocolat: 44, fruit: 46 }
+const HAUTEURS = {
+  oeuf: 42, ail: 52, citron: 46, champignon: 46, patate: 46, tomate: 50, beurre: 38, poisson: 32, viande: 46, fromage: 46,
+  huile: 74, lait: 74, sac: 66, bocal: 62, courgette: 62, avocat: 46, pain: 48, pates: 66, chocolat: 44, fruit: 46,
+  aubergine: 54, banane: 46, brocoli: 50, cafe: 46, courge: 48, crevette: 40, fraise: 40, gingembre: 44, mais: 54,
+  miel: 54, noix: 38, olive: 38, orange: 46, poireau: 64, poulet: 46, riz: 44, tofu: 42, vin: 74,
+  ananas: 66, artichaut: 52, asperge: 62, avoine: 42, bacon: 40, betterave: 48, bouillon: 48, cannelle: 44,
+  celeri: 60, cerise: 42, chou: 48, coco: 46, concombre: 54, confiture: 52, creme: 48, fenouil: 52, figue: 44,
+  jambon: 40, kiwi: 42, lentille: 44, mangue: 48, melon: 44, moule: 42, moutarde: 50, mozzarella: 42, pate: 44,
+  peche: 46, pesto: 42, piment: 48, poire: 52, pois: 44, radis: 46, raisin: 50, saumon: 40, saucisse: 42,
+  soja: 64, sucre: 44, vanille: 44, vinaigre: 68, yaourt: 48,
+}
 
 /** Un ingrédient posé sur la ligne y = 0, centré sur x = 0. */
 function Pose({ nom, x = 0, y = 0 }) {
