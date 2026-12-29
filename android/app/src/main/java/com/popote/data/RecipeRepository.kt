@@ -320,6 +320,7 @@ class RecipeRepository(private val context: Context) {
     suspend fun reextract(id: String, replaceImage: Boolean): Recipe = api().reextract(id, replaceImage)
     suspend fun generateImage(id: String): Recipe = api().generateImage(id)
     suspend fun restoreImage(id: String): Recipe = api().restoreImage(id)
+    suspend fun deleteImage(id: String): Recipe = api().deleteImage(id)
     suspend fun getBulkThumbnailStatus(): BulkThumbnailStatus = api().getBulkThumbnailStatus()
     suspend fun regenerateAllThumbnails(): BulkThumbnailStatus = api().regenerateAllThumbnails()
     suspend fun getImageModel(): ImageModelStatus = api().getImageModel()

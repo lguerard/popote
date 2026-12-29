@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { getRecipe, updateRecipe, uploadThumbnail, generateThumbnail, restoreThumbnail } from '../api'
+import { getRecipe, updateRecipe, uploadThumbnail, generateThumbnail, restoreThumbnail, deleteThumbnail } from '../api'
 import { useAuth } from '../auth'
 import { categorieImage } from '../categories'
 import { fromRows, toRows } from '../lignesRecette'
@@ -49,6 +49,10 @@ export default function ModifierRecette() {
   })
   const restoreMutation = useMutation({
     mutationFn: () => restoreThumbnail(id),
+    onSuccess: onThumbnailSaved,
+  })
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteThumbnail(id),
     onSuccess: onThumbnailSaved,
   })
 
@@ -163,7 +167,7 @@ export default function ModifierRecette() {
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              disabled={uploadMutation.isPending || isGenerating || restoreMutation.isPending}
+              disabled={uploadMutation.isPending || isGenerating || restoreMutation.isPending || deleteMutation.isPending}
               className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
             >
               {uploadMutation.isPending ? t('envoi.sending') : t('modifier.changeImage')}
@@ -171,7 +175,7 @@ export default function ModifierRecette() {
             <button
               type="button"
               onClick={() => startMutation.mutate()}
-              disabled={uploadMutation.isPending || isGenerating || startMutation.isPending || restoreMutation.isPending}
+              disabled={uploadMutation.isPending || isGenerating || startMutation.isPending || restoreMutation.isPending || deleteMutation.isPending}
               className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
             >
               {isGenerating || startMutation.isPending ? t('modifier.generating') : t('modifier.generateAi')}
@@ -180,10 +184,20 @@ export default function ModifierRecette() {
               <button
                 type="button"
                 onClick={() => restoreMutation.mutate()}
-                disabled={uploadMutation.isPending || isGenerating || startMutation.isPending || restoreMutation.isPending}
+                disabled={uploadMutation.isPending || isGenerating || startMutation.isPending || restoreMutation.isPending || deleteMutation.isPending}
                 className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
               >
                 {restoreMutation.isPending ? t('modifier.restoring') : t('modifier.restoreOriginal')}
+              </button>
+            )}
+            {form.thumbnail_url && (
+              <button
+                type="button"
+                onClick={() => deleteMutation.mutate()}
+                disabled={uploadMutation.isPending || isGenerating || startMutation.isPending || restoreMutation.isPending || deleteMutation.isPending}
+                className="px-3 py-1.5 text-sm bg-red-50 hover:bg-red-100 text-red-700 rounded-lg transition-colors disabled:opacity-50"
+              >
+                {deleteMutation.isPending ? t('modifier.deletingImage') : t('modifier.deleteImage')}
               </button>
             )}
             {isGenerating && (
@@ -191,11 +205,12 @@ export default function ModifierRecette() {
                 {t('modifier.generateHint')}
               </p>
             )}
-            {(uploadMutation.isError || startMutation.isError || restoreMutation.isError || generateError) && (
+            {(uploadMutation.isError || startMutation.isError || restoreMutation.isError || deleteMutation.isError || generateError) && (
               <p className="text-xs text-red-500 max-w-xs">
                 {uploadMutation.error?.response?.data?.detail
                   || startMutation.error?.response?.data?.detail
                   || restoreMutation.error?.response?.data?.detail
+                  || deleteMutation.error?.response?.data?.detail
                   || generateError
                   || t('modifier.imageError')}
               </p>

@@ -826,3 +826,94 @@ def test_bulk_thumbnail_regenerate_skips_latest_version_and_includes_v2_and_no_p
     asyncio.run(run())
 
 
+def test_delete_thumbnail_removes_files_and_clears_fields(monkeypatch, tmp_path):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("aiosqlite")
+
+    from fastapi import FastAPI
+    from sqlalchemy.dialects.postgresql import JSONB
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.ext.compiler import compiles
+    from sqlalchemy.pool import StaticPool
+
+    from app.api import recipes as recipes_api
+    from app.api.auth import current_user
+    from app.database import Base, get_db
+    from app.models.recipe import ExtractionStatus, Recipe
+    from app.models.user import User
+
+    @compiles(JSONB, "sqlite")
+    def _jsonb_on_sqlite(type_, compiler, **kw):
+        return "JSON"
+
+    monkeypatch.setattr(image_service.settings, "media_dir", str(tmp_path))
+
+    async def run():
+        engine = create_async_engine(
+            "sqlite+aiosqlite://", poolclass=StaticPool,
+            connect_args={"check_same_thread": False},
+        )
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+
+        uid = uuid.uuid4()
+        r_id = uuid.uuid4()
+        r_busy_id = uuid.uuid4()
+        thumb_url = image_service.save_thumbnail_bytes(r_id, b"GEN_IMG", "png")
+        orig_url = image_service.save_thumbnail_bytes(r_id, b"ORIG_IMG", "jpg")
+        thumb_path = tmp_path / thumb_url.removeprefix("/media/")
+        orig_path = tmp_path / orig_url.removeprefix("/media/")
+        assert thumb_path.exists() and orig_path.exists()
+
+        async with sessions() as db:
+            user = User(id=uid, email="chef@ex.fr", display_name="Chef", password_hash="x", status="approved")
+            db.add(user)
+            db.add(Recipe(
+                id=r_id, owner_id=uid, title="Recette illustrée",
+                status=ExtractionStatus.done, ingredients=[], steps=[], tags=[],
+                thumbnail_url=thumb_url,
+                original_thumbnail_url=orig_url,
+                thumbnail_style_version=image_service.THUMBNAIL_STYLE_VERSION,
+                thumbnail_error="Ancienne erreur",
+            ))
+            db.add(Recipe(
+                id=r_busy_id, owner_id=uid, title="En cours",
+                status=ExtractionStatus.done, ingredients=[], steps=[], tags=[],
+                thumbnail_url="/media/busy.png",
+                thumbnail_generating=True,
+            ))
+            await db.commit()
+            await db.refresh(user)
+
+        async def _db():
+            async with sessions() as s:
+                yield s
+
+        app = FastAPI()
+        app.include_router(recipes_api.router, prefix="/api")
+        app.dependency_overrides[get_db] = _db
+        app.dependency_overrides[current_user] = lambda: user
+
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            res = await client.delete(f"/api/recipes/{r_id}/thumbnail")
+            assert res.status_code == 200
+            body = res.json()
+            assert body["thumbnail_url"] is None
+            assert body["original_thumbnail_url"] is None
+            assert body["thumbnail_style_version"] is None
+            assert body["thumbnail_error"] is None
+            assert not thumb_path.exists()
+            assert not orig_path.exists()
+
+            busy = await client.delete(f"/api/recipes/{r_busy_id}/thumbnail")
+            assert busy.status_code == 409
+
+        await engine.dispose()
+
+    asyncio.run(run())
+
+
+

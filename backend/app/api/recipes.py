@@ -523,6 +523,30 @@ async def restore_thumbnail(
     return recipe_out(recipe, user)
 
 
+@router.delete("/{recipe_id}/thumbnail", response_model=RecipeOut)
+async def delete_thumbnail(
+    recipe_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    """Supprime l'image de la recette (et son éventuelle photo d'origine)."""
+    recipe = await _owned_recipe(db, recipe_id, user)
+    if recipe.thumbnail_generating:
+        raise HTTPException(409, "Génération en cours, réessayez dans un instant.")
+    old_thumb = recipe.thumbnail_url
+    old_orig = recipe.original_thumbnail_url
+    image_service.delete_local_thumbnail(old_thumb)
+    if old_orig and old_orig != old_thumb:
+        image_service.delete_local_thumbnail(old_orig)
+    recipe.thumbnail_url = None
+    recipe.original_thumbnail_url = None
+    recipe.thumbnail_style_version = None
+    recipe.thumbnail_error = None
+    await db.commit()
+    await db.refresh(recipe)
+    return recipe_out(recipe, user)
+
+
 async def _run_bulk_thumbnail_generation(recipe_ids: list[UUID]) -> None:
     for recipe_id in recipe_ids:
         await _run_thumbnail_generation(recipe_id)

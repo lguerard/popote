@@ -345,6 +345,14 @@ fun RecipeDetailScreen(
                                         onClick = { menuOpen = false; vm.restoreImage() },
                                     )
                                 }
+                                if (!r.thumbnail_url.isNullOrBlank()) {
+                                    DropdownMenuItem(
+                                        text = { Text(tr("Supprimer l'image"), color = MaterialTheme.colorScheme.error) },
+                                        leadingIcon = { Icon(Icons.Default.HideImage, null, tint = MaterialTheme.colorScheme.error) },
+                                        enabled = !r.thumbnail_generating,
+                                        onClick = { menuOpen = false; vm.deleteImage() },
+                                    )
+                                }
                                 if (r.share_token != null) {
                                     DropdownMenuItem(
                                         text = { Text(tr("Désactiver le lien de partage")) },
