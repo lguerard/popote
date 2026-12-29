@@ -123,6 +123,7 @@ class RecipeOut(RecipeBase):
     thumbnail_generating: bool = False
     thumbnail_error: str | None = None
     original_thumbnail_url: str | None = None
+    thumbnail_style_version: int | None = None
     similar_recipe_id: uuid.UUID | None = None
     reextracting: bool = False
     rating: int | None = None
@@ -158,6 +159,15 @@ class RecipeTranslation(BaseModel):
 
 
 RecipeOut.model_rebuild()
+
+
+class BulkThumbnailStatusOut(BaseModel):
+    style_version: int
+    eligible: int
+    up_to_date: int
+    without_photo: int
+    generating: int
+    queued: int = 0
 
 
 class PublicRecipeOut(BaseModel):

@@ -4,6 +4,7 @@ import com.popote.data.tr
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.popote.data.BulkThumbnailStatus
 import com.popote.data.HomeBlock
 import com.popote.data.Recipe
 import com.popote.data.Repas
@@ -15,6 +16,7 @@ import java.time.LocalTime
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -198,11 +200,55 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val _thumbnailStatus = MutableStateFlow<BulkThumbnailStatus?>(null)
+    val thumbnailStatus: StateFlow<BulkThumbnailStatus?> = _thumbnailStatus.asStateFlow()
+
+    private var thumbnailPollJob: Job? = null
+
+    fun loadThumbnailStatus() {
+        viewModelScope.launch {
+            val previous = _thumbnailStatus.value?.generating ?: 0
+            val updated = runCatching { repo.getBulkThumbnailStatus() }.getOrNull() ?: return@launch
+            _thumbnailStatus.value = updated
+            if (updated.generating < previous) load()
+            if (updated.generating > 0 && thumbnailPollJob?.isActive != true) {
+                startThumbnailPolling()
+            }
+        }
+    }
+
+    private fun startThumbnailPolling() {
+        thumbnailPollJob?.cancel()
+        thumbnailPollJob = viewModelScope.launch {
+            while (true) {
+                delay(4000)
+                val previous = _thumbnailStatus.value?.generating ?: 0
+                val updated = runCatching { repo.getBulkThumbnailStatus() }.getOrNull() ?: continue
+                _thumbnailStatus.value = updated
+                if (updated.generating < previous) load()
+                if (updated.generating == 0) break
+            }
+        }
+    }
+
+    fun regenerateAllThumbnails() {
+        viewModelScope.launch {
+            try {
+                val updated = repo.regenerateAllThumbnails()
+                _thumbnailStatus.value = updated
+                if (updated.generating > 0) startThumbnailPolling()
+            } catch (e: Exception) {
+                _error.value = repo.describe(e)
+            }
+        }
+    }
+
     fun deleteRecipe(id: String) {
         viewModelScope.launch {
             try {
                 repo.deleteRecipe(id)
                 _recipes.value = _recipes.value.filter { it.id != id }
+                loadThumbnailStatus()
             } catch (e: Exception) {
                 _error.value = tr("Erreur lors de la suppression")
             }

@@ -36,6 +36,7 @@ data class Recipe(
     val thumbnail_generating: Boolean = false,
     val thumbnail_error: String? = null,
     val original_thumbnail_url: String? = null,
+    val thumbnail_style_version: Int? = null,
     // Recette reçue d'un autre compte : son nom, pour le badge.
     val shared_by_name: String? = null,
     // Contenu traduit dans la langue du compte, pour l'affichage seulement
@@ -253,6 +254,15 @@ data class RestoreReport(
     val invalid: Int = 0,
     val images: Int = 0,
     val collections_added: Int = 0,
+)
+
+data class BulkThumbnailStatus(
+    val style_version: Int = 2,
+    val eligible: Int = 0,
+    val up_to_date: Int = 0,
+    val without_photo: Int = 0,
+    val generating: Int = 0,
+    val queued: Int = 0,
 )
 
 // Import de plusieurs liens (extraits l'un après l'autre par le serveur)

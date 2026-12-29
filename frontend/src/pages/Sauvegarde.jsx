@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { downloadBackup, importBackup } from '../api'
+import { useEffect, useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { downloadBackup, getBulkThumbnailStatus, importBackup, regenerateAllThumbnails } from '../api'
 import { useAuth } from '../auth'
 
 // Nom proposé par le serveur (« popote-sauvegarde-2026-10-17.zip »).
@@ -13,6 +13,29 @@ export default function Sauvegarde() {
   const fichier = useRef(null)
   const [export_, setExport] = useState({ enCours: false, erreur: null })
   const [import_, setImport] = useState({ progression: null, rapport: null, erreur: null })
+  const prevGeneratingRef = useRef(0)
+
+  const { data: thumbStatus } = useQuery({
+    queryKey: ['thumbnails-status'],
+    queryFn: getBulkThumbnailStatus,
+    refetchInterval: (q) => (q.state.data?.generating > 0 ? 3000 : false),
+  })
+
+  useEffect(() => {
+    const cur = thumbStatus?.generating || 0
+    if (cur < prevGeneratingRef.current) {
+      qc.invalidateQueries({ queryKey: ['recipes'] })
+    }
+    prevGeneratingRef.current = cur
+  }, [thumbStatus?.generating, qc])
+
+  const bulkMut = useMutation({
+    mutationFn: regenerateAllThumbnails,
+    onSuccess: (data) => {
+      qc.setQueryData(['thumbnails-status'], data)
+      qc.invalidateQueries({ queryKey: ['recipes'] })
+    },
+  })
 
   const telecharger = async () => {
     setExport({ enCours: true, erreur: null })
@@ -49,6 +72,9 @@ export default function Sauvegarde() {
 
   const r = import_.rapport
   const plur = (n, cle) => t(`sauvegarde.${cle}${n > 1 ? 'Many' : 'One'}`, { n })
+  const eligible = thumbStatus?.eligible ?? 0
+  const generating = thumbStatus?.generating ?? 0
+
   return (
     <div className="max-w-2xl space-y-6">
       <div>
@@ -57,6 +83,39 @@ export default function Sauvegarde() {
           {t('sauvegarde.intro')}
         </p>
       </div>
+
+      <section className="p-4 bg-white rounded-xl border border-gray-100 space-y-3">
+        <h2 className="font-semibold text-gray-800">{t('illustrations.title')}</h2>
+        <p className="text-sm text-gray-500">{t('illustrations.intro')}</p>
+        {thumbStatus && (
+          <p className="text-xs font-semibold text-gray-600">
+            {t('illustrations.summary', {
+              eligible: thumbStatus.eligible,
+              upToDate: thumbStatus.up_to_date,
+              withoutPhoto: thumbStatus.without_photo,
+            })}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => bulkMut.mutate()}
+            disabled={!thumbStatus || eligible === 0 || generating > 0 || bulkMut.isPending}
+            className="px-4 py-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-cta-ink rounded-lg text-sm font-medium"
+          >
+            {bulkMut.isPending
+              ? t('illustrations.launching')
+              : generating > 0
+                ? t(generating > 1 ? 'illustrations.inProgressMany' : 'illustrations.inProgressOne', { n: generating })
+                : eligible > 0
+                  ? t('illustrations.button', { n: eligible })
+                  : t('illustrations.allUpToDate')}
+          </button>
+        </div>
+        {bulkMut.isError && (
+          <p className="text-sm text-red-600">{bulkMut.error?.response?.data?.detail || t('illustrations.error')}</p>
+        )}
+      </section>
 
       <section className="p-4 bg-white rounded-xl border border-gray-100 space-y-3">
         <h2 className="font-semibold text-gray-800">{t('sauvegarde.download')}</h2>

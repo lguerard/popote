@@ -2,6 +2,7 @@ import asyncio
 import secrets
 from datetime import date
 from uuid import UUID
+from weakref import WeakKeyDictionary
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, UploadFile, File
 from sqlalchemy import func, select, or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,8 +12,8 @@ from ..models.cook_log import CookLog
 from ..models.user import User
 from ..models.recipe import Recipe, ExtractionStatus
 from ..schemas.recipe import (
-    CookedIn, CookLogOut, NutritionOut, PantryMatch, PantryRequest, RecipeCreate,
-    RecipeOut, RecipeUpdate,
+    BulkThumbnailStatusOut, CookedIn, CookLogOut, NutritionOut, PantryMatch, PantryRequest,
+    RecipeCreate, RecipeOut, RecipeUpdate,
 )
 from ..services.pantry import list_pantry
 from ..services import (
@@ -32,6 +33,18 @@ _MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 # cette duree sur une connexion HTTP — un appel synchrone plus tot a fini
 # par depasser les delais de nginx/Cloudflare et casser la reponse.
 _THUMBNAIL_GENERATION_TIMEOUT_SECONDS = 600
+# Une seule génération img2img à la fois par boucle d'événements pour éviter
+# de saturer la VRAM du GPU lorsque plusieurs images sont lancées en lot.
+_THUMBNAIL_LOCKS: WeakKeyDictionary = WeakKeyDictionary()
+
+
+def _thumbnail_lock() -> asyncio.Lock:
+    loop = asyncio.get_running_loop()
+    lock = _THUMBNAIL_LOCKS.get(loop)
+    if lock is None:
+        lock = asyncio.Lock()
+        _THUMBNAIL_LOCKS[loop] = lock
+    return lock
 
 async def _owned_recipe(db: AsyncSession, recipe_id: UUID, user: User) -> Recipe:
     """Recupere une recette appartenant a l'utilisateur courant.
@@ -258,6 +271,79 @@ async def what_to_cook(
     ]
 
 
+async def _bulk_thumbnail_status(
+    db: AsyncSession, owner_id: UUID, queued: int = 0,
+) -> BulkThumbnailStatusOut:
+    rows = (await db.execute(
+        select(
+            Recipe.thumbnail_url,
+            Recipe.original_thumbnail_url,
+            Recipe.thumbnail_style_version,
+            Recipe.thumbnail_generating,
+        ).where(Recipe.owner_id == owner_id, Recipe.status == ExtractionStatus.done)
+    )).all()
+    latest = image_service.THUMBNAIL_STYLE_VERSION
+    eligible = 0
+    up_to_date = 0
+    without_photo = 0
+    generating = 0
+    for thumb, orig, version, is_gen in rows:
+        if is_gen:
+            generating += 1
+        elif not (orig or thumb):
+            without_photo += 1
+        elif version == latest:
+            up_to_date += 1
+        else:
+            eligible += 1
+    return BulkThumbnailStatusOut(
+        style_version=latest,
+        eligible=eligible,
+        up_to_date=up_to_date,
+        without_photo=without_photo,
+        generating=generating,
+        queued=queued,
+    )
+
+
+@router.get("/thumbnails/status", response_model=BulkThumbnailStatusOut)
+async def get_bulk_thumbnail_status(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    """Compte les recettes à réanalyser, déjà à jour, sans photo et en cours."""
+    return await _bulk_thumbnail_status(db, user.id)
+
+
+@router.post("/thumbnails/regenerate-all", response_model=BulkThumbnailStatusOut, status_code=202)
+async def regenerate_all_thumbnails(
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    """Regénère séquentiellement toutes les vignettes ayant une photo et pas encore au dernier style."""
+    latest = image_service.THUMBNAIL_STYLE_VERSION
+    rows = (await db.execute(
+        select(Recipe)
+        .where(
+            Recipe.owner_id == user.id,
+            Recipe.status == ExtractionStatus.done,
+            Recipe.thumbnail_generating.is_(False),
+            or_(Recipe.original_thumbnail_url.is_not(None), Recipe.thumbnail_url.is_not(None)),
+            or_(Recipe.thumbnail_style_version.is_(None), Recipe.thumbnail_style_version < latest),
+        )
+        .order_by(Recipe.created_at.desc())
+    )).scalars().all()
+    recipe_ids = [r.id for r in rows]
+    for recipe in rows:
+        recipe.thumbnail_generating = True
+        recipe.thumbnail_error = None
+    if recipe_ids:
+        await db.commit()
+        background_tasks.add_task(_run_bulk_thumbnail_generation, recipe_ids)
+    return await _bulk_thumbnail_status(db, user.id, queued=len(recipe_ids))
+
+
 @router.post("", response_model=RecipeOut, status_code=201)
 async def create_recipe(
     data: RecipeCreate,
@@ -377,6 +463,7 @@ async def upload_thumbnail(
         image_service.delete_local_thumbnail(old_orig)
     recipe.thumbnail_url = image_service.save_thumbnail_bytes(recipe.id, data, ext)
     recipe.original_thumbnail_url = None
+    recipe.thumbnail_style_version = None
     recipe.thumbnail_error = None
     await db.commit()
     await db.refresh(recipe)
@@ -429,70 +516,78 @@ async def restore_thumbnail(
         image_service.delete_local_thumbnail(recipe.thumbnail_url)
     recipe.thumbnail_url = recipe.original_thumbnail_url
     recipe.original_thumbnail_url = None
+    recipe.thumbnail_style_version = None
     recipe.thumbnail_error = None
     await db.commit()
     await db.refresh(recipe)
     return recipe_out(recipe, user)
 
 
+async def _run_bulk_thumbnail_generation(recipe_ids: list[UUID]) -> None:
+    for recipe_id in recipe_ids:
+        await _run_thumbnail_generation(recipe_id)
+
+
 async def _run_thumbnail_generation(recipe_id: UUID):
     from ..database import AsyncSessionLocal
 
-    async with AsyncSessionLocal() as db:
-        recipe = await db.get(Recipe, recipe_id)
-        if not recipe:
-            return
-        base_url = recipe.original_thumbnail_url or recipe.thumbnail_url
-        if not base_url:
-            recipe.thumbnail_generating = False
-            recipe.thumbnail_error = _MISSING_BASE_PHOTO_MSG
-            await db.commit()
-            return
+    async with _thumbnail_lock():
+        async with AsyncSessionLocal() as db:
+            recipe = await db.get(Recipe, recipe_id)
+            if not recipe:
+                return
+            base_url = recipe.original_thumbnail_url or recipe.thumbnail_url
+            if not base_url:
+                recipe.thumbnail_generating = False
+                recipe.thumbnail_error = _MISSING_BASE_PHOTO_MSG
+                await db.commit()
+                return
 
-        saved_new_original: str | None = None
-        try:
-            source_bytes, preserved_original, newly_saved = await image_service.load_source_image(
-                recipe.id, base_url,
-            )
-            if newly_saved:
-                saved_new_original = preserved_original
-            image_bytes = await asyncio.wait_for(
-                image_service.generate_recipe_image(
-                    recipe.title, recipe.description, recipe.category,
-                    recipe.ingredients, recipe.steps,
-                    source_image=source_bytes,
-                ),
-                timeout=_THUMBNAIL_GENERATION_TIMEOUT_SECONDS,
-            )
-            new_url = image_service.save_thumbnail_bytes(recipe.id, image_bytes, "png")
-            # Ne jamais supprimer la photo d'origine lors du remplacement.
-            if recipe.thumbnail_url != preserved_original:
-                image_service.delete_local_thumbnail(recipe.thumbnail_url)
-            recipe.original_thumbnail_url = preserved_original
-            recipe.thumbnail_url = new_url
-            recipe.thumbnail_generating = False
-            recipe.thumbnail_error = None
-            await db.commit()
-        except TimeoutError:
-            # wait_for annule la coroutine en plein vol, potentiellement
-            # en pleine requete sur `db` : la session doit etre nettoyee
-            # avant de pouvoir s'en resservir (meme lecon que pour
-            # l'extraction de recette, voir api/extract.py).
-            if saved_new_original:
-                image_service.delete_local_thumbnail(saved_new_original)
-            await db.rollback()
-            recipe.thumbnail_generating = False
-            recipe.thumbnail_error = (
-                f"Génération trop longue (plus de {_THUMBNAIL_GENERATION_TIMEOUT_SECONDS // 60} minutes)."
-            )
-            await db.commit()
-        except Exception as e:
-            if saved_new_original:
-                image_service.delete_local_thumbnail(saved_new_original)
-            await db.rollback()
-            recipe.thumbnail_generating = False
-            recipe.thumbnail_error = error_text(e)
-            await db.commit()
+            saved_new_original: str | None = None
+            try:
+                source_bytes, preserved_original, newly_saved = await image_service.load_source_image(
+                    recipe.id, base_url,
+                )
+                if newly_saved:
+                    saved_new_original = preserved_original
+                image_bytes = await asyncio.wait_for(
+                    image_service.generate_recipe_image(
+                        recipe.title, recipe.description, recipe.category,
+                        recipe.ingredients, recipe.steps,
+                        source_image=source_bytes,
+                    ),
+                    timeout=_THUMBNAIL_GENERATION_TIMEOUT_SECONDS,
+                )
+                new_url = image_service.save_thumbnail_bytes(recipe.id, image_bytes, "png")
+                # Ne jamais supprimer la photo d'origine lors du remplacement.
+                if recipe.thumbnail_url != preserved_original:
+                    image_service.delete_local_thumbnail(recipe.thumbnail_url)
+                recipe.original_thumbnail_url = preserved_original
+                recipe.thumbnail_url = new_url
+                recipe.thumbnail_style_version = image_service.THUMBNAIL_STYLE_VERSION
+                recipe.thumbnail_generating = False
+                recipe.thumbnail_error = None
+                await db.commit()
+            except TimeoutError:
+                # wait_for annule la coroutine en plein vol, potentiellement
+                # en pleine requete sur `db` : la session doit etre nettoyee
+                # avant de pouvoir s'en resservir (meme lecon que pour
+                # l'extraction de recette, voir api/extract.py).
+                if saved_new_original:
+                    image_service.delete_local_thumbnail(saved_new_original)
+                await db.rollback()
+                recipe.thumbnail_generating = False
+                recipe.thumbnail_error = (
+                    f"Génération trop longue (plus de {_THUMBNAIL_GENERATION_TIMEOUT_SECONDS // 60} minutes)."
+                )
+                await db.commit()
+            except Exception as e:
+                if saved_new_original:
+                    image_service.delete_local_thumbnail(saved_new_original)
+                await db.rollback()
+                recipe.thumbnail_generating = False
+                recipe.thumbnail_error = error_text(e)
+                await db.commit()
 
 
 async def sweep_stuck_thumbnails(db: AsyncSession) -> int:

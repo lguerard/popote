@@ -115,6 +115,9 @@ fun SettingsScreen(
             SharingSection()
 
             HorizontalDivider()
+            ThumbnailBatchSection()
+
+            HorizontalDivider()
             BackupSection()
         }
     }

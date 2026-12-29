@@ -98,3 +98,102 @@ fun BackupSection(vm: BackupViewModel = viewModel()) {
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
 }
+
+class ThumbnailBatchViewModel(app: Application) : AndroidViewModel(app) {
+    private val repo = RecipeRepository(app)
+
+    private val _status = MutableStateFlow<com.popote.data.BulkThumbnailStatus?>(null)
+    val status: StateFlow<com.popote.data.BulkThumbnailStatus?> = _status.asStateFlow()
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            val updated = runCatching { repo.getBulkThumbnailStatus() }.getOrNull() ?: return@launch
+            _status.value = updated
+            if (updated.generating > 0) poll()
+        }
+    }
+
+    private fun poll() {
+        viewModelScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(4000)
+                val updated = runCatching { repo.getBulkThumbnailStatus() }.getOrNull() ?: continue
+                _status.value = updated
+                if (updated.generating == 0) break
+            }
+        }
+    }
+
+    fun regenerateAll() {
+        if (_busy.value) return
+        viewModelScope.launch {
+            _busy.value = true
+            _error.value = null
+            try {
+                val updated = repo.regenerateAllThumbnails()
+                _status.value = updated
+                if (updated.generating > 0) poll()
+            } catch (e: Exception) {
+                _error.value = repo.describe(e)
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+}
+
+/** Réanalyse en lot des vignettes non encore refaites avec la dernière version du style. */
+@Composable
+fun ThumbnailBatchSection(vm: ThumbnailBatchViewModel = viewModel()) {
+    val status by vm.status.collectAsState()
+    val busy by vm.busy.collectAsState()
+    val error by vm.error.collectAsState()
+    val st = status
+    val eligible = st?.eligible ?: 0
+    val generating = st?.generating ?: 0
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(tr("Illustrations des recettes"), style = MaterialTheme.typography.titleLarge)
+        Text(
+            tr("Regénère les vignettes au style aquarelle à partir de la vraie photo de chaque plat, en ignorant celles déjà refaites avec la dernière version."),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (st != null) {
+            Text(
+                tr("{0} à refaire · {1} à jour · {2} sans photo", st.eligible, st.up_to_date, st.without_photo),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Button(
+            onClick = vm::regenerateAll,
+            enabled = st != null && eligible > 0 && generating == 0 && !busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                when {
+                    busy -> tr("Lancement…")
+                    generating > 0 -> tr("{0} illustration{1} en cours…", generating, pluriel(generating))
+                    eligible > 0 -> tr("Réanalyser les images ({0})", eligible)
+                    else -> tr("Toutes les photos sont déjà à jour.")
+                },
+            )
+        }
+        if (generating > 0) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                Text(tr("{0} illustration{1} en cours…", generating, pluriel(generating)), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        error?.let { Text("✗ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+    }
+}
