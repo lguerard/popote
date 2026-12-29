@@ -331,7 +331,10 @@ def extract_dish_frames(url: str, max_frames: int = 5) -> list[bytes]:
         with tempfile.TemporaryDirectory() as tmpdir:
             opts = {
                 **_ydl_base(),
-                "format": "bv*[height<=480][ext=mp4]/b[height<=480]/bv*[height<=720][ext=mp4]/b[height<=720]/bv*/b/worst",
+                # « res » est le PETIT côté : sur un reel vertical, limiter la
+                # hauteur à 480 ne laissait que 270 px de large.
+                "format": "bv*/b",
+                "format_sort": ["res:720", "ext"],
                 "outtmpl": os.path.join(tmpdir, "video.%(ext)s"),
             }
             with yt_dlp.YoutubeDL(opts) as ydl:
