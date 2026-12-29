@@ -40,6 +40,8 @@ export const uploadThumbnail = (id, file) => {
 export const generateThumbnail = (id) => api.post(`/recipes/${id}/thumbnail/generate`).then(r => r.data)
 export const restoreThumbnail = (id) => api.post(`/recipes/${id}/thumbnail/restore`).then(r => r.data)
 export const getBulkThumbnailStatus = () => api.get('/recipes/thumbnails/status').then(r => r.data)
+export const getImageModel = () => api.get('/image-model').then(r => r.data)
+export const setImageModel = (model) => api.put('/image-model', { model }).then(r => r.data)
 export const regenerateAllThumbnails = () => api.post('/recipes/thumbnails/regenerate-all').then(r => r.data)
 export const submitExtraction = (input) => api.post('/extract', { input }).then(r => r.data)
 /** Les photos d'UNE recette, dans l'ordre des pages. */

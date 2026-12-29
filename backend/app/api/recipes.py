@@ -18,6 +18,7 @@ from ..schemas.recipe import (
     BulkThumbnailStatusOut, CookedIn, CookLogOut, NutritionOut, PantryMatch, PantryRequest,
     RecipeCreate, RecipeOut, RecipeUpdate,
 )
+from .image_model import chosen_image_model
 from ..services.pantry import list_pantry
 from ..services import (
     achievement_service, grocery, image_service, nutrition_auto, sharing, translation_service,
@@ -560,6 +561,7 @@ async def _run_thumbnail_generation(recipe_id: UUID):
                         source_image=source_bytes,
                         source_url=recipe.source_url,
                         source_type=recipe.source_type.value if recipe.source_type else None,
+                        model=await chosen_image_model(db),
                     ),
                     timeout=_THUMBNAIL_GENERATION_TIMEOUT_SECONDS,
                 )

@@ -256,6 +256,19 @@ data class RestoreReport(
     val collections_added: Int = 0,
 )
 
+// Modèle qui peint les illustrations, pour toute l'installation
+data class ImageModelOption(val id: String, val name: String, val size_gb: Double = 0.0, val recommended: Boolean = false)
+
+data class ImageModelStatus(
+    val model: String? = null,
+    val options: List<ImageModelOption> = emptyList(),
+    val downloading: Boolean = false,
+    val available: Boolean = true,
+    val can_change: Boolean = false,
+)
+
+data class ImageModelRequest(val model: String)
+
 data class BulkThumbnailStatus(
     val style_version: Int = 2,
     val eligible: Int = 0,

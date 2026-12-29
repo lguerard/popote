@@ -322,6 +322,8 @@ class RecipeRepository(private val context: Context) {
     suspend fun restoreImage(id: String): Recipe = api().restoreImage(id)
     suspend fun getBulkThumbnailStatus(): BulkThumbnailStatus = api().getBulkThumbnailStatus()
     suspend fun regenerateAllThumbnails(): BulkThumbnailStatus = api().regenerateAllThumbnails()
+    suspend fun getImageModel(): ImageModelStatus = api().getImageModel()
+    suspend fun setImageModel(model: String): ImageModelStatus = api().setImageModel(ImageModelRequest(model))
 
     // Frigo
     suspend fun getPantry(): List<PantryItem> = api().getPantry()
