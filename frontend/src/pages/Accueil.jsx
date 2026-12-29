@@ -1,16 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { getRecipes } from '../api'
+import { getMealPlans, getRecipes } from '../api'
 import { basculerBloc, enregistrerBlocs, lireBlocs } from '../accueilBlocs'
+import { useAssistant } from '../assistant/Assistant'
 import { useAuth } from '../auth'
 import { CATEGORIES, categorieImage } from '../categories'
 import { contenuAffiche } from '../contenuRecette'
+import { repasDuJour } from '../repasDuJour'
 import CarteRecette from '../components/CarteRecette'
 import PersonnaliserAccueil from '../components/PersonnaliserAccueil'
 import Tableau from '../components/Tableau'
 
 const VIEW_STORAGE_KEY = 'popote.accueil.vue'
+
+// Dates locales au format AAAA-MM-JJ (celles du planning).
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 function lireVue() {
   try {
@@ -161,8 +166,17 @@ function ChevronIcon({ open, className = 'w-4 h-4' }) {
   )
 }
 
+function PlayIcon({ className = 'w-3.5 h-3.5' }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M8 5v14l11-7z" />
+    </svg>
+  )
+}
+
 export default function Accueil() {
   const { t } = useAuth()
+  const { ouvrir, setDraft } = useAssistant()
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [category, setCategory] = useState(null)
@@ -172,7 +186,8 @@ export default function Accueil() {
   const [sort, setSort] = useState('recent')
   const [viewMode, setViewMode] = useState(lireVue)
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const [discoverOpen, setDiscoverOpen] = useState(true)
+  const [discoverOpen, setDiscoverOpen] = useState(false)
+  const [dashboardOpen, setDashboardOpen] = useState(false)
 
   const timerRef = useRef(null)
   const searchInputRef = useRef(null)
@@ -184,6 +199,21 @@ export default function Accueil() {
     enregistrerBlocs(suivant)
     setBlocs(suivant)
   }
+
+  // Même clé de cache que Tableau.jsx pour partager la requête du planning.
+  const today = new Date()
+  const weekEnd = new Date(today)
+  weekEnd.setDate(today.getDate() + 6)
+  const from = iso(today)
+  const to = iso(weekEnd)
+
+  const { data: plans = [] } = useQuery({
+    queryKey: ['meal-plans', { from, to }],
+    queryFn: () => getMealPlans({ date_from: from, date_to: to }),
+    enabled: blocs.has('soir'),
+  })
+  const { repas, choisi } = repasDuJour(plans.filter(p => p.date === from), today.getHours())
+  const { type: tonightType, plan: tonightPlan } = repas[choisi] || {}
 
   // Le tag vit dans l'URL (/?tag=végétarien), pas dans un useState : c'est
   // par là qu'arrivent les clics sur un tag d'une fiche, et le bouton
@@ -273,6 +303,11 @@ export default function Accueil() {
     if (tag) clearTag()
   }
 
+  const demanderIdee = () => {
+    setDraft(t('tableau.askTonight'))
+    ouvrir()
+  }
+
   // « À découvrir » : quelques recettes jamais cuisinées, tirées au hasard,
   // pour ne pas laisser dormir celles importées puis oubliées.
   const { data: jamais = [] } = useQuery({
@@ -291,24 +326,80 @@ export default function Accueil() {
 
   return (
     <div>
-      {!blocs.has('soir') && (
-        <div className="mb-6 flex items-end justify-between gap-4">
-          <div>
-            <p className="font-semibold text-gray-600 first-letter:uppercase">
-              {new Date().toLocaleDateString(t('common.locale'), { weekday: 'long', day: 'numeric', month: 'long' })}
-            </p>
-            <h1 className="font-display text-4xl font-semibold">{t('accueil.headline')}</h1>
-          </div>
-          <PersonnaliserAccueil affiches={blocs} onBasculer={basculer} />
+      {/* Ruban compact « Ce soir » en haut, pour laisser les recettes au-dessus de la ligne de flottaison */}
+      {blocs.has('soir') && (
+        <div
+          aria-label={t('tableau.plannedMeal')}
+          className="mb-5 glass rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3 flex-wrap border border-gray-100"
+        >
+          {tonightPlan ? (
+            <>
+              <Link to={`/recettes/${tonightPlan.recipe_id}`} className="flex items-center gap-3 min-w-0 group flex-1">
+                <div className="w-11 h-11 rounded-xl overflow-hidden bg-orange-50 flex-shrink-0 flex items-center justify-center">
+                  {tonightPlan.recipe_thumbnail ? (
+                    <img src={tonightPlan.recipe_thumbnail} alt="" className="w-full h-full object-cover" />
+                  ) : (
+                    <img src={categorieImage(null)} alt="" className="w-8 h-8 object-contain" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-orange-700 leading-none">
+                    {t(`tableau.badge.${tonightType}`)}
+                  </p>
+                  <p className="font-extrabold text-gray-900 truncate group-hover:text-orange-700 transition-colors mt-0.5">
+                    {tonightPlan.recipe_title}
+                  </p>
+                </div>
+              </Link>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <Link
+                  to={`/recettes/${tonightPlan.recipe_id}/cuisine`}
+                  className="h-9 px-3.5 rounded-full bg-cta text-cta-ink text-xs font-bold inline-flex items-center gap-1.5 hover:bg-orange-300 transition-colors"
+                >
+                  <PlayIcon />
+                  <span>{t('tableau.startCooking')}</span>
+                </Link>
+                <Link
+                  to={`/recettes/${tonightPlan.recipe_id}`}
+                  className="hidden sm:inline-flex h-9 px-3.5 rounded-full bg-gray-100 text-gray-700 text-xs font-semibold items-center hover:bg-gray-200 transition-colors"
+                >
+                  {t('tableau.seeRecipe')}
+                </Link>
+                <PersonnaliserAccueil affiches={blocs} onBasculer={basculer} />
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <img src={categorieImage(null)} alt="" className="w-9 h-9 object-contain flex-shrink-0" />
+                <span className="text-sm font-semibold text-gray-700 truncate">{t('accueil.nothingTonight')}</span>
+              </div>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={demanderIdee}
+                  className="h-9 px-3.5 rounded-full bg-cta text-cta-ink text-xs font-bold inline-flex items-center gap-1.5 hover:bg-orange-300 transition-colors"
+                >
+                  <SparklesIcon className="w-3.5 h-3.5" />
+                  <span>{t('tableau.anIdea')}</span>
+                </button>
+                <Link
+                  to="/planning"
+                  className="h-9 px-3.5 rounded-full bg-gray-100 text-gray-700 text-xs font-semibold inline-flex items-center hover:bg-gray-200 transition-colors"
+                >
+                  {t('tableau.plan')}
+                </Link>
+                <PersonnaliserAccueil affiches={blocs} onBasculer={basculer} />
+              </div>
+            </>
+          )}
         </div>
       )}
 
-      <Tableau affiches={blocs} outils={<PersonnaliserAccueil affiches={blocs} onBasculer={basculer} />} />
-
-      {/* En-tête du catalogue */}
-      <div className="mb-4 flex items-end justify-between gap-3 flex-wrap">
+      {/* En-tête du catalogue — cœur de l'accueil */}
+      <div className="mb-4 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-baseline gap-3 flex-wrap">
-          <h2 className="font-display text-4xl font-semibold">{t('accueil.recipes')}</h2>
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold">{t('accueil.recipes')}</h1>
           <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-600">
             {t(recipes.length !== 1 ? 'accueil.countMany' : 'accueil.countOne', { n: recipes.length })}
           </span>
@@ -347,6 +438,7 @@ export default function Accueil() {
           >
             {t('accueil.import')}
           </Link>
+          {!blocs.has('soir') && <PersonnaliserAccueil affiches={blocs} onBasculer={basculer} />}
         </div>
       </div>
 
@@ -375,8 +467,8 @@ export default function Accueil() {
         )}
       </div>
 
-      {/* Bandeau unique de catégories avec icônes peintes */}
-      <div className="mb-3 flex gap-2 overflow-x-auto pb-1.5 scrollbar-hide">
+      {/* Bandeau unique de catégories avec icônes peintes (wrap sur desktop, scroll sur mobile) */}
+      <div className="mb-3 flex gap-2 overflow-x-auto pb-1.5 scrollbar-hide sm:flex-wrap sm:overflow-visible">
         <button
           type="button"
           onClick={() => setCategory(null)}
@@ -629,58 +721,7 @@ export default function Accueil() {
         </div>
       </div>
 
-      {/* Bandeau repliable « À découvrir » */}
-      {idees.length > 0 && !debouncedSearch && activeFilters === 0 && (
-        <section className="mb-8">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <button
-              type="button"
-              onClick={() => setDiscoverOpen((o) => !o)}
-              aria-expanded={discoverOpen}
-              className="inline-flex items-center gap-2 text-lg sm:text-xl font-semibold text-gray-900 hover:text-orange-700 transition-colors"
-            >
-              <SparklesIcon className="w-5 h-5 text-orange-700" />
-              <span>{t('accueil.discover')}</span>
-              <ChevronIcon open={discoverOpen} className="w-4 h-4 text-gray-500" />
-              <span className="sr-only">
-                {discoverOpen ? t('accueil.collapseDiscover') : t('accueil.expandDiscover')}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setHistory('never_cooked')}
-              className="h-10 text-sm font-semibold text-orange-600 hover:underline"
-            >
-              {t('accueil.seeAll', { n: jamais.length })}
-            </button>
-          </div>
-
-          {discoverOpen && (
-            <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide">
-              {idees.map(r => (
-                <Link
-                  key={r.id}
-                  to={`/recettes/${r.id}`}
-                  className="flex-shrink-0 w-40 glass rounded-2xl overflow-hidden group border border-transparent hover:border-orange-200 transition-colors"
-                >
-                  <div className="aspect-video bg-orange-50 flex items-center justify-center overflow-hidden">
-                    {r.thumbnail_url ? (
-                      <img src={r.thumbnail_url} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-                    ) : (
-                      <img src={categorieImage(r.category)} alt="" className="w-14 h-14 object-contain drop-shadow-sm" />
-                    )}
-                  </div>
-                  <p className="p-2.5 text-sm font-semibold text-gray-800 line-clamp-2 group-hover:text-orange-600">
-                    {contenuAffiche(r).title}
-                  </p>
-                </Link>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* Liste / Grille de recettes */}
+      {/* Liste / Grille de recettes — mise en avant dès le haut de l'écran */}
       {isLoading ? (
         viewMode === 'list' ? (
           <div className="space-y-3">
@@ -738,6 +779,84 @@ export default function Accueil() {
             <CarteRecette key={r.id} recipe={r} viewMode="grid" />
           ))}
         </div>
+      )}
+
+      {/* Bandeau repliable « À découvrir », sous la liste principale */}
+      {idees.length > 0 && !debouncedSearch && activeFilters === 0 && (
+        <section className="mt-10 pt-6 border-t border-gray-100">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setDiscoverOpen((o) => !o)}
+              aria-expanded={discoverOpen}
+              className="inline-flex items-center gap-2 text-lg font-semibold text-gray-900 hover:text-orange-700 transition-colors"
+            >
+              <SparklesIcon className="w-5 h-5 text-orange-700" />
+              <span>{t('accueil.discover')}</span>
+              <ChevronIcon open={discoverOpen} className="w-4 h-4 text-gray-500" />
+              <span className="sr-only">
+                {discoverOpen ? t('accueil.collapseDiscover') : t('accueil.expandDiscover')}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setHistory('never_cooked')}
+              className="h-10 text-sm font-semibold text-orange-600 hover:underline"
+            >
+              {t('accueil.seeAll', { n: jamais.length })}
+            </button>
+          </div>
+
+          {discoverOpen && (
+            <div className="mt-3 flex gap-3 overflow-x-auto pb-2 scrollbar-hide">
+              {idees.map(r => (
+                <Link
+                  key={r.id}
+                  to={`/recettes/${r.id}`}
+                  className="flex-shrink-0 w-40 glass rounded-2xl overflow-hidden group border border-transparent hover:border-orange-200 transition-colors"
+                >
+                  <div className="aspect-video bg-orange-50 flex items-center justify-center overflow-hidden">
+                    {r.thumbnail_url ? (
+                      <img src={r.thumbnail_url} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                    ) : (
+                      <img src={categorieImage(r.category)} alt="" className="w-14 h-14 object-contain drop-shadow-sm" />
+                    )}
+                  </div>
+                  <p className="p-2.5 text-sm font-semibold text-gray-800 line-clamp-2 group-hover:text-orange-600">
+                    {contenuAffiche(r).title}
+                  </p>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Tableau de bord complet repliable, sous les recettes */}
+      {blocs.size > 0 && (
+        <section className="mt-8 pt-6 border-t border-gray-100" aria-label={t('accueil.dashboard')}>
+          <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setDashboardOpen((o) => !o)}
+              aria-expanded={dashboardOpen}
+              className="inline-flex items-center gap-2 text-lg font-semibold text-gray-900 hover:text-orange-700 transition-colors"
+            >
+              <span>{t('accueil.dashboard')}</span>
+              <ChevronIcon open={dashboardOpen} className="w-4 h-4 text-gray-500" />
+              <span className="text-xs font-semibold text-gray-500">
+                {dashboardOpen ? t('accueil.hideDashboard') : t('accueil.showDashboard')}
+              </span>
+            </button>
+            <PersonnaliserAccueil affiches={blocs} onBasculer={basculer} />
+          </div>
+
+          {dashboardOpen && (
+            <div className="mt-5">
+              <Tableau affiches={blocs} enBas />
+            </div>
+          )}
+        </section>
       )}
     </div>
   )

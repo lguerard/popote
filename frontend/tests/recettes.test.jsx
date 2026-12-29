@@ -152,6 +152,25 @@ describe('CarteRecette', () => {
 })
 
 describe('Accueil', () => {
+  it('met les recettes en premier avec ruban compact et tableau de bord repliable', async () => {
+    wrap(<Accueil />)
+    const heading = await screen.findByRole('heading', { name: 'Recettes', level: 1 })
+    const cards = await screen.findAllByText('Velouté de potimarron')
+    expect(cards.length).toBeGreaterThan(0)
+
+    // Ruban compact « Ce soir » visible sans masquer les recettes
+    expect(screen.getByText('Rien de prévu ce soir')).toBeTruthy()
+    // Tableau de bord replié par défaut sous les recettes
+    const dashBtn = screen.getByRole('button', { name: /Tableau de bord/ })
+    expect(dashBtn.getAttribute('aria-expanded')).toBe('false')
+    expect(heading.compareDocumentPosition(dashBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    // Déplier le tableau de bord affiche la section planning / courses
+    fireEvent.click(dashBtn)
+    expect(dashBtn.getAttribute('aria-expanded')).toBe('true')
+    await screen.findByRole('region', { name: 'Dîners de la semaine' })
+  })
+
   it('filtre par catégorie peinte, raccourci ≤ 30 min, popover Filtres, vue liste et réinitialisation', async () => {
     wrap(<Accueil />)
     await screen.findAllByText('Velouté de potimarron')

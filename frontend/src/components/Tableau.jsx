@@ -22,7 +22,7 @@ const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
  * et une idée à demander à l'assistant. `outils` : bouton placé sur le décor.
  * Seuls les blocs de `affiches` sont montrés, et leurs données chargées.
  */
-export default function Tableau({ affiches, outils }) {
+export default function Tableau({ affiches, outils, enBas = false }) {
   const { ouvrir, setDraft } = useAssistant()
   const { t, lang } = useAuth()
   const weekday = (d) => d.toLocaleDateString(t('common.locale'), { weekday: 'long' })
@@ -98,14 +98,20 @@ export default function Tableau({ affiches, outils }) {
   return (
     <>
       {affiches.has('soir') && (
-        <section aria-label={t('tableau.plannedMeal')} className={`heros ${repas.length > 1 ? 'heros-choix' : ''}`}
+        <section
+          aria-label={t('tableau.plannedMeal')}
+          className={
+            enBas
+              ? 'relative rounded-3xl overflow-hidden min-h-[420px] sm:min-h-[460px] mb-6 border border-gray-100'
+              : `heros ${repas.length > 1 ? 'heros-choix' : ''}`
+          }
           onTouchStart={e => { doigt.current = [e.touches[0].clientX, e.touches[0].clientY] }}
           onTouchEnd={e => {
             const dx = e.changedTouches[0].clientX - doigt.current[0], dy = e.changedTouches[0].clientY - doigt.current[1]
             if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) montrer(rang + (dx < 0 ? 1 : -1))
           }}>
           <Cuisine ambiance={plan && recipe ? ambiance(recipe) : 'feu'} ingredients={etagere} feu={plan ? 0.6 : 0} vapeur={plan ? 0.3 : 0} />
-          <div className="relative z-10 h-full max-w-7xl mx-auto px-4 pt-20 lg:pt-28 pb-6 flex flex-col">
+          <div className={`relative z-10 h-full max-w-7xl mx-auto px-4 pb-6 flex flex-col ${enBas ? 'pt-6 min-h-[420px] sm:min-h-[460px]' : 'pt-20 lg:pt-28'}`}>
             <div className="flex items-start justify-between gap-4">
               <div>
                 {repas.length > 1 && (
