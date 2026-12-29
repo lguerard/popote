@@ -35,6 +35,7 @@ data class Recipe(
     val reextracting: Boolean = false,
     val thumbnail_generating: Boolean = false,
     val thumbnail_error: String? = null,
+    val original_thumbnail_url: String? = null,
     // Recette reçue d'un autre compte : son nom, pour le badge.
     val shared_by_name: String? = null,
     // Contenu traduit dans la langue du compte, pour l'affichage seulement

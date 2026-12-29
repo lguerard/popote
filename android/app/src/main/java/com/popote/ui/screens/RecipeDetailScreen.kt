@@ -321,9 +321,17 @@ fun RecipeDetailScreen(
                                 DropdownMenuItem(
                                     text = { Text(tr("Générer une image (IA)")) },
                                     leadingIcon = { Icon(Icons.Default.AutoAwesome, null) },
-                                    enabled = !r.thumbnail_generating,
+                                    enabled = !r.thumbnail_generating && (!r.thumbnail_url.isNullOrBlank() || !r.original_thumbnail_url.isNullOrBlank()),
                                     onClick = { menuOpen = false; vm.generateImage() },
                                 )
+                                if (!r.original_thumbnail_url.isNullOrBlank()) {
+                                    DropdownMenuItem(
+                                        text = { Text(tr("Revenir à l'image d'origine")) },
+                                        leadingIcon = { Icon(Icons.Default.Restore, null) },
+                                        enabled = !r.thumbnail_generating,
+                                        onClick = { menuOpen = false; vm.restoreImage() },
+                                    )
+                                }
                                 if (r.share_token != null) {
                                     DropdownMenuItem(
                                         text = { Text(tr("Désactiver le lien de partage")) },

@@ -3,7 +3,7 @@ import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   getRecipe, deleteRecipe, toggleFavorite, updateRecipe, analyzeNutrition, patchRecipe,
-  reextractRecipe, shareRecipe, unshareRecipe,
+  reextractRecipe, shareRecipe, unshareRecipe, restoreThumbnail,
 } from '../api'
 import StepTimer, { parseStepTime } from '../components/Timer'
 import Etoiles from '../components/Etoiles'
@@ -79,6 +79,7 @@ export default function DetailRecette() {
   })
   const shareMut = useMutation({ mutationFn: () => shareRecipe(id), onSuccess: setRecipe })
   const unshareMut = useMutation({ mutationFn: () => unshareRecipe(id), onSuccess: setRecipe })
+  const restoreThumbMut = useMutation({ mutationFn: () => restoreThumbnail(id), onSuccess: setRecipe })
   const nutritionMut = useMutation({ mutationFn: () => analyzeNutrition(id), onSuccess: (n) => qc.setQueryData(['recipe', id], prev => ({ ...prev, nutrition: n })) })
 
   const saveNotes = async () => {
@@ -256,7 +257,19 @@ export default function DetailRecette() {
 
       {/* Thumbnail */}
       {recipe.thumbnail_url && (
-        <img src={recipe.thumbnail_url} alt={vue.title} className="w-full aspect-video object-cover rounded-2xl mb-6" />
+        <div className="mb-6">
+          <img src={recipe.thumbnail_url} alt={vue.title} className="w-full aspect-video object-cover rounded-2xl" />
+          {recipe.original_thumbnail_url && (
+            <button
+              type="button"
+              onClick={() => restoreThumbMut.mutate()}
+              disabled={restoreThumbMut.isPending || recipe.thumbnail_generating}
+              className="mt-2 px-3 py-1.5 text-xs font-medium bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors disabled:opacity-50"
+            >
+              {restoreThumbMut.isPending ? t('modifier.restoring') : t('modifier.restoreOriginal')}
+            </button>
+          )}
+        </div>
       )}
 
       {/* Meta */}

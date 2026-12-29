@@ -43,6 +43,7 @@ class Recipe(Base):
     tags: Mapped[list] = mapped_column(JSONB, default=list)
     category: Mapped[str | None] = mapped_column(String(50))
     thumbnail_url: Mapped[str | None] = mapped_column(Text)
+    original_thumbnail_url: Mapped[str | None] = mapped_column(Text)
     is_favorite: Mapped[bool] = mapped_column(default=False)
     notes: Mapped[str | None] = mapped_column(Text)
     nutrition: Mapped[dict | None] = mapped_column(JSONB)

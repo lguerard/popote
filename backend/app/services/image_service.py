@@ -7,6 +7,7 @@ jamais entrer en conflit avec les roues CUDA épinglées pour Whisper dans
 CE conteneur.
 """
 
+import base64
 import logging
 import uuid
 from pathlib import Path
@@ -58,6 +59,23 @@ async def download_image(url: str) -> tuple[bytes, str]:
     return resp.content, ext
 
 
+async def load_source_image(recipe_id, url: str) -> tuple[bytes, str, bool]:
+    """Charge la vraie photo du plat : (octets, url_locale_conservée, nouvellement_sauvée).
+
+    Une image externe est téléchargée et stockée localement afin qu'elle ne
+    puisse pas expirer (liens signés Instagram/TikTok) et reste restaurable.
+    """
+    prefix = f"/media/{THUMBNAIL_SUBDIR}/"
+    if url.startswith(prefix):
+        path = Path(settings.media_dir) / url.removeprefix("/media/")
+        if not path.is_file():
+            raise ValueError("L'image d'origine est introuvable sur le serveur.")
+        return path.read_bytes(), url, False
+    data, ext = await download_image(url)
+    local_url = save_thumbnail_bytes(recipe_id, data, ext)
+    return data, local_url, True
+
+
 async def apply_source_image(recipe, source_url: str | None, replace: bool) -> None:
     """Met à jour l'image d'une recette après une réextraction.
 
@@ -80,6 +98,11 @@ async def apply_source_image(recipe, source_url: str | None, replace: bool) -> N
         recipe.thumbnail_url = source_url
     if recipe.thumbnail_url != current:
         delete_local_thumbnail(current)
+        old_orig = getattr(recipe, "original_thumbnail_url", None)
+        if old_orig and old_orig != current and old_orig != recipe.thumbnail_url:
+            delete_local_thumbnail(old_orig)
+        if hasattr(recipe, "original_thumbnail_url"):
+            recipe.original_thumbnail_url = None
 
 
 def copy_local_thumbnail(thumbnail_url: str | None, new_recipe_id) -> str | None:
@@ -131,20 +154,21 @@ _CATEGORY_EN = {
 # Placé APRÈS la description du plat : le modèle ne lit que 77 tokens, ce
 # qui dépasse est ignoré. Le sujet d'abord, le style ensuite.
 _STYLE = (
-    "professional food photography, appetizing, natural window light, "
-    "shallow depth of field, sharp focus, high detail"
+    "warm hand-painted French cookbook gouache and watercolor food illustration, "
+    "visible painterly brushwork, delicate sepia ink contour, warm natural light, "
+    "matte editorial art"
 )
 
 NEGATIVE_PROMPT = (
     "text, watermark, logo, hands, people, blurry, low quality, deformed, "
-    "cartoon, drawing, illustration, oversaturated"
+    "glossy 3d cgi, plastic, stock photo, border, frame"
 )
 
 
 def build_prompt(
     visual: str | None, title: str, category: str | None, ingredients: list[dict] | None,
 ) -> str:
-    """Prompt final : description visuelle (LLM) + style photo.
+    """Prompt final : description visuelle (LLM) + style illustration peinte.
 
     Sans description (LLM indisponible), repli sur un gabarit court : un
     prompt long en français était tronqué par le modèle avant même
@@ -166,8 +190,15 @@ def build_prompt(
 async def generate_recipe_image(
     title: str, description: str | None, category: str | None,
     ingredients: list[dict] | None = None, steps: list | None = None,
+    *, source_image: bytes, strength: float | None = None,
 ) -> bytes:
-    """Demande une image au service imagegen. Lève sur échec (délai géré par l'appelant)."""
+    """Demande une illustration img2img au service imagegen, basée sur la vraie photo.
+
+    Lève si aucune photo source n'est fournie ou sur échec (délai géré par l'appelant).
+    """
+    if not source_image:
+        raise ValueError("Ajoutez d'abord une photo du plat pour générer une illustration basée dessus.")
+
     from . import llm_service
 
     visual = None
@@ -178,7 +209,7 @@ async def generate_recipe_image(
     except Exception:
         logger.warning("Description visuelle du plat indisponible, prompt de secours", exc_info=True)
     prompt = build_prompt(visual, title, category, ingredients)
-    logger.info("Génération d'image pour « %s » : %s", title, prompt)
+    logger.info("Génération d'image (img2img) pour « %s » : %s", title, prompt)
 
     if settings.image_gen_free_gpu:
         try:
@@ -186,12 +217,20 @@ async def generate_recipe_image(
         except Exception:
             logger.warning("Impossible de libérer le GPU d'Ollama", exc_info=True)
 
+    payload: dict = {
+        "prompt": prompt,
+        "negative_prompt": NEGATIVE_PROMPT,
+        "image_base64": base64.b64encode(source_image).decode("ascii"),
+    }
+    if strength is not None:
+        payload["strength"] = strength
+
     # Aligné sur _THUMBNAIL_GENERATION_TIMEOUT_SECONDS côté appelant (recipes.py) :
     # laisser le temps au premier appel de télécharger le modèle.
     async with httpx.AsyncClient(timeout=600) as client:
         resp = await client.post(
             f"{settings.imagegen_base_url}/generate",
-            json={"prompt": prompt, "negative_prompt": NEGATIVE_PROMPT},
+            json=payload,
         )
         resp.raise_for_status()
         return resp.content

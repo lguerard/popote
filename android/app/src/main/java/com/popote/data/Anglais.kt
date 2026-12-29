@@ -394,6 +394,8 @@ private val INTERFACE = mapOf(
     "Ajouter à MyFitnessPal" to "Add to MyFitnessPal",
     "Réextraire depuis la source" to "Extract again from the source",
     "Générer une image (IA)" to "Generate an image (AI)",
+    "Revenir à l'image d'origine" to "Restore original image",
+    "Restauration impossible" to "Could not restore image",
     "Renommer la recette" to "Rename the recipe",
     "Nom" to "Name",
     "Enregistrement…" to "Saving…",

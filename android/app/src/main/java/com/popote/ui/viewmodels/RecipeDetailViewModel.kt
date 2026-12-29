@@ -173,6 +173,11 @@ class RecipeDetailViewModel(app: Application) : AndroidViewModel(app) {
         act(tr("Génération impossible")) { setRecipe(repo.generateImage(id)) }
     }
 
+    fun restoreImage() {
+        val id = _recipe.value?.id ?: return
+        act(tr("Restauration impossible")) { setRecipe(repo.restoreImage(id)) }
+    }
+
     /** Crée (si besoin) le lien public puis le transmet à la feuille de partage. */
     fun shareLink(onLink: (String) -> Unit) {
         val id = _recipe.value?.id ?: return

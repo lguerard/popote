@@ -29,15 +29,21 @@ réglages (pas, guidance, taille) dans `_PRESETS` ; pour les autres, 25 pas,
 guidance 6, 768 px, surchargeables via `IMAGE_GEN_STEPS`,
 `IMAGE_GEN_GUIDANCE`, `IMAGE_GEN_SIZE`.
 
-## Le prompt
+## Le prompt et l'image de départ
 
 Le backend ne transmet pas le titre brut : le LLM (Ollama ou Claude)
 décrit d'abord en anglais, en une phrase, à quoi ressemble le plat servi
 (contenant, couleurs, garniture), à partir du titre, des ingrédients et
-des dernières étapes (souvent le dressage). Le style photo vient après.
-Deux raisons : ces modèles comprennent mal le français, et ils ne lisent
-que 77 tokens (un titre français + une liste d'ingrédients remplissait
-tout, style compris).
+des dernières étapes (souvent le dressage). Le style illustration gouache /
+aquarelle de livre de cuisine vient après. Deux raisons : ces modèles
+comprennent mal le français, et ils ne lisent que 77 tokens (un titre
+français + une liste d'ingrédients remplissait tout, style compris).
+
+Le backend envoie aussi la **vraie photo du plat** (`image_base64`) pour
+travailler en mode **image-à-image** (`AutoPipelineForImage2Image`), avec
+une force de transformation réglable via `IMAGE_GEN_STRENGTH` (défaut :
+`0.62`, bornée entre `0.05` et `0.95`). Le nombre de pas est compensé
+automatiquement pour que les modèles turbo conservent leurs pas effectifs.
 
 ## Gestion de la VRAM
 
@@ -58,9 +64,10 @@ fonctionnel).
 
 ## API
 
-- `POST /generate` `{"prompt": "...", "negative_prompt": "..."}` → image
-  PNG en réponse brute.
-- `GET /health` → modèle, pas, guidance, taille et disponibilité de CUDA.
+- `POST /generate` `{"prompt": "...", "negative_prompt": "...", "image_base64": "...", "strength": 0.62}` → image
+  PNG en réponse brute. (`image_base64` et `strength` optionnels : sans
+  image, repli texte→image.)
+- `GET /health` → modèle, pas, guidance, taille, support img2img, strength et disponibilité de CUDA.
 
 ## Non testé en conditions réelles
 

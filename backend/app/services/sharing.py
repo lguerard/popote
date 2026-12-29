@@ -76,6 +76,7 @@ async def share_recipes(
             id=new_id,
             **copy_fields(recipe),
             thumbnail_url=image_service.copy_local_thumbnail(recipe.thumbnail_url, new_id),
+            original_thumbnail_url=image_service.copy_local_thumbnail(recipe.original_thumbnail_url, new_id),
             owner_id=target.id,
             status=ExtractionStatus.done,
             shared_by_id=sender.id,

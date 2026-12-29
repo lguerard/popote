@@ -843,7 +843,7 @@ async def ensure_model_available():
 # Description visuelle du plat, pour la génération d'image
 # ---------------------------------------------------------------------------
 
-IMAGE_DESCRIPTION_PROMPT = """You write prompts for a text-to-image model that makes food photos.
+IMAGE_DESCRIPTION_PROMPT = """You write prompts for an image model that makes painted French cookbook food illustrations.
 From the recipe below (often written in French), describe in English what the FINISHED dish looks like when it is served: the food itself, its colors and textures, what it is served in (plate, bowl, glass, jar, pan…), and one or two visible garnishes.
 Rules: only mention what is visible in the finished dish (no raw ingredients that were cooked or blended away), no people, no text, no brands. One sentence, at most 35 words. Reply with the sentence only."""
 

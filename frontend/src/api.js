@@ -38,6 +38,7 @@ export const uploadThumbnail = (id, file) => {
   return api.post(`/recipes/${id}/thumbnail`, form, { headers: { 'Content-Type': 'multipart/form-data' } }).then(r => r.data)
 }
 export const generateThumbnail = (id) => api.post(`/recipes/${id}/thumbnail/generate`).then(r => r.data)
+export const restoreThumbnail = (id) => api.post(`/recipes/${id}/thumbnail/restore`).then(r => r.data)
 export const submitExtraction = (input) => api.post('/extract', { input }).then(r => r.data)
 /** Les photos d'UNE recette, dans l'ordre des pages. */
 export const submitImageExtraction = (files) => {

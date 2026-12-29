@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { getRecipe, updateRecipe, uploadThumbnail, generateThumbnail } from '../api'
+import { getRecipe, updateRecipe, uploadThumbnail, generateThumbnail, restoreThumbnail } from '../api'
 import { useAuth } from '../auth'
 import { fromRows, toRows } from '../lignesRecette'
 
@@ -34,12 +34,20 @@ export default function ModifierRecette() {
   // L'image se sauvegarde a part, immediatement : c'est un upload
   // multipart, pas un champ du formulaire JSON envoye par "Enregistrer".
   const onThumbnailSaved = (updated) => {
-    setForm((f) => ({ ...f, thumbnail_url: updated.thumbnail_url }))
+    setForm((f) => ({
+      ...f,
+      thumbnail_url: updated.thumbnail_url,
+      original_thumbnail_url: updated.original_thumbnail_url,
+    }))
     queryClient.setQueryData(['recipe', id], updated)
     queryClient.invalidateQueries({ queryKey: ['recipes'] })
   }
   const uploadMutation = useMutation({
     mutationFn: (file) => uploadThumbnail(id, file),
+    onSuccess: onThumbnailSaved,
+  })
+  const restoreMutation = useMutation({
+    mutationFn: () => restoreThumbnail(id),
     onSuccess: onThumbnailSaved,
   })
 
@@ -152,7 +160,7 @@ export default function ModifierRecette() {
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              disabled={uploadMutation.isPending || isGenerating}
+              disabled={uploadMutation.isPending || isGenerating || restoreMutation.isPending}
               className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
             >
               {uploadMutation.isPending ? t('envoi.sending') : t('modifier.changeImage')}
@@ -160,20 +168,37 @@ export default function ModifierRecette() {
             <button
               type="button"
               onClick={() => startMutation.mutate()}
-              disabled={uploadMutation.isPending || isGenerating || startMutation.isPending}
+              disabled={!(form.thumbnail_url || form.original_thumbnail_url) || uploadMutation.isPending || isGenerating || startMutation.isPending || restoreMutation.isPending}
+              title={!(form.thumbnail_url || form.original_thumbnail_url) ? t('modifier.generateNeedsPhoto') : undefined}
               className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
             >
               {isGenerating || startMutation.isPending ? t('modifier.generating') : t('modifier.generateAi')}
             </button>
+            {form.original_thumbnail_url && (
+              <button
+                type="button"
+                onClick={() => restoreMutation.mutate()}
+                disabled={uploadMutation.isPending || isGenerating || startMutation.isPending || restoreMutation.isPending}
+                className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
+              >
+                {restoreMutation.isPending ? t('modifier.restoring') : t('modifier.restoreOriginal')}
+              </button>
+            )}
+            {!(form.thumbnail_url || form.original_thumbnail_url) && (
+              <p className="text-xs text-gray-400 max-w-xs">
+                {t('modifier.generateNeedsPhoto')}
+              </p>
+            )}
             {isGenerating && (
               <p className="text-xs text-gray-400 max-w-xs">
                 {t('modifier.generateHint')}
               </p>
             )}
-            {(uploadMutation.isError || startMutation.isError || generateError) && (
+            {(uploadMutation.isError || startMutation.isError || restoreMutation.isError || generateError) && (
               <p className="text-xs text-red-500 max-w-xs">
                 {uploadMutation.error?.response?.data?.detail
                   || startMutation.error?.response?.data?.detail
+                  || restoreMutation.error?.response?.data?.detail
                   || generateError
                   || t('modifier.imageError')}
               </p>
