@@ -196,7 +196,8 @@ class RecipeRepository(private val context: Context) {
         withContext(Dispatchers.IO) { copies?.oublier(id) }
     }
 
-    suspend fun extract(input: String): ExtractionResponse = api().extract(ExtractionRequest(input))
+    suspend fun extract(input: String, generateImage: Boolean = false): ExtractionResponse =
+        api().extract(ExtractionRequest(input, generateImage))
 
     /** Sauvegarde du compte (.zip) écrite dans [uri], choisi par l'utilisateur. */
     suspend fun downloadBackup(uri: android.net.Uri) {

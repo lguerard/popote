@@ -916,4 +916,92 @@ def test_delete_thumbnail_removes_files_and_clears_fields(monkeypatch, tmp_path)
     asyncio.run(run())
 
 
+def test_extract_text_recipe_triggers_thumbnail_generation_when_requested(monkeypatch):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("aiosqlite")
+
+    from sqlalchemy.dialects.postgresql import JSONB
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.ext.compiler import compiles
+    from sqlalchemy.pool import StaticPool
+
+    from app import database as db_mod
+    from app.api import extract as extract_api
+    from app.api import recipes as recipes_api
+    from app.database import Base
+    from app.models.recipe import ExtractionStatus, Recipe, SourceType
+    from app.models.user import User
+    from app.services import nutrition_auto, sharing
+
+    @compiles(JSONB, "sqlite")
+    def _jsonb_on_sqlite(type_, compiler, **kw):
+        return "JSON"
+
+    triggered: list[uuid.UUID] = []
+
+    async def fake_extract(text, db=None, on_progress=None, owner_id=None, target_lang="fr"):
+        return {
+            "title": "Pâtes au citron",
+            "source_type": SourceType.text,
+            "ingredients": [{"name": "pâtes"}, {"name": "citron"}],
+            "steps": [{"order": 1, "text": "Cuire les pâtes."}],
+            "tags": [],
+        }
+
+    async def fake_apply_source_image(recipe, url, replace=False):
+        return None
+
+    async def fake_auto_share(db, recipe):
+        return None
+
+    async def fake_run_thumb(recipe_id):
+        triggered.append(recipe_id)
+
+    monkeypatch.setattr(extract_api, "extract", fake_extract)
+    monkeypatch.setattr(image_service, "apply_source_image", fake_apply_source_image)
+    monkeypatch.setattr(sharing, "auto_share", fake_auto_share)
+    monkeypatch.setattr(nutrition_auto, "schedule", lambda *a, **kw: False)
+    monkeypatch.setattr(recipes_api, "_run_thumbnail_generation", fake_run_thumb)
+
+    async def run():
+        engine = create_async_engine(
+            "sqlite+aiosqlite://", poolclass=StaticPool,
+            connect_args={"check_same_thread": False},
+        )
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        monkeypatch.setattr(db_mod, "AsyncSessionLocal", sessions)
+
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+
+        uid = uuid.uuid4()
+        r_without_id = uuid.uuid4()
+        r_with_id = uuid.uuid4()
+        async with sessions() as db:
+            db.add(User(id=uid, email="chef@ex.fr", display_name="Chef", password_hash="x", status="approved"))
+            db.add(Recipe(id=r_without_id, owner_id=uid, title="En attente", status=ExtractionStatus.pending, ingredients=[], steps=[], tags=[]))
+            db.add(Recipe(id=r_with_id, owner_id=uid, title="En attente", status=ExtractionStatus.pending, ingredients=[], steps=[], tags=[]))
+            await db.commit()
+
+        await extract_api._run_extraction(r_without_id, "Pâtes au citron...", "fr", generate_image=False)
+        await asyncio.sleep(0)
+        assert triggered == []
+        async with sessions() as db:
+            rec_without = await db.get(Recipe, r_without_id)
+            assert rec_without.thumbnail_generating is False
+
+        await extract_api._run_extraction(r_with_id, "Pâtes au citron...", "fr", generate_image=True)
+        await asyncio.sleep(0)
+        assert triggered == [r_with_id]
+        async with sessions() as db:
+            rec_with = await db.get(Recipe, r_with_id)
+            assert rec_with.thumbnail_generating is True
+            assert rec_with.thumbnail_error is None
+
+        await engine.dispose()
+
+    asyncio.run(run())
+
+
+
 

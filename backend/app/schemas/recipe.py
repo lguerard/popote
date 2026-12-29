@@ -241,6 +241,7 @@ class NutritionOut(BaseModel):
 
 class ExtractionRequest(BaseModel):
     input: str  # URL ou texte brut
+    generate_image: bool = False
 
 
 class ExtractionResponse(BaseModel):

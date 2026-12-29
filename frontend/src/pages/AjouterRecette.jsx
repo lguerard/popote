@@ -16,6 +16,7 @@ export default function AjouterRecette() {
   const { t } = useAuth()
   const [tab, setTab] = useState('url')
   const [input, setInput] = useState('')
+  const [genererImage, setGenererImage] = useState(false)
   const [photos, setPhotos] = useState([])
   const [loading, setLoading] = useState(false)
   const [recipeId, setRecipeId] = useState(null)
@@ -44,7 +45,7 @@ export default function AjouterRecette() {
   async function envoyer(texte) {
     setLoading(true); setError(null)
     try {
-      const res = await submitExtraction(texte)
+      const res = await submitExtraction(texte, genererImage)
       setRecipeId(res.recipe_id)
     } catch (err) {
       setError(err.response?.data?.detail || t('ajouter.submitError'))
@@ -109,6 +110,15 @@ export default function AjouterRecette() {
             </button>
           )}
           {error && <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm">{error}</div>}
+          <label className="flex items-center gap-2.5 text-sm text-gray-600 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={genererImage}
+              onChange={(e) => setGenererImage(e.target.checked)}
+              className="accent-orange-600 w-4 h-4 rounded"
+            />
+            <span>{t('ajouter.generateImageOption')}</span>
+          </label>
           <button type="submit" disabled={loading || !input.trim()} className="w-full py-3 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed text-cta-ink font-semibold rounded-xl transition-colors">
             {loading ? t('envoi.sending') : t('ajouter.extract')}
           </button>

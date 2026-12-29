@@ -615,6 +615,7 @@ private val INTERFACE = mapOf(
     "Hors ligne : version enregistrée sur ce téléphone" to "Offline: showing the version saved on this phone",
     "Voir l'image en plein écran" to "View full image",
     "Supprimer l'image" to "Delete image",
+    "Générer une illustration (IA) si aucune image" to "Generate an AI illustration if there is no image",
 )
 
 /** Succès : noms et descriptions écrits par le serveur (achievement_service.py). */

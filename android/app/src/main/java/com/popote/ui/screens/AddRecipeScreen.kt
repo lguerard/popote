@@ -2,6 +2,7 @@ package com.popote.ui.screens
 
 import com.popote.data.tr
 import com.popote.data.pluriel
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -33,6 +34,7 @@ fun AddRecipeScreen(
     vm: AddRecipeViewModel = viewModel(),
 ) {
     var input by remember { mutableStateOf("") }
+    var generateImage by remember { mutableStateOf(false) }
     val state by vm.state.collectAsState()
 
     // Partage reçu d'une autre appli : import lancé directement, sans
@@ -107,8 +109,21 @@ fun AddRecipeScreen(
                             Text(tr("📚  Importer les {0} liens", links.size), style = MaterialTheme.typography.titleMedium)
                         }
                     } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().clickable { generateImage = !generateImage },
+                        ) {
+                            Checkbox(
+                                checked = generateImage,
+                                onCheckedChange = { generateImage = it },
+                            )
+                            Text(
+                                tr("Générer une illustration (IA) si aucune image"),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
                         Button(
-                            onClick = { vm.submit(input) },
+                            onClick = { vm.submit(input, generateImage) },
                             modifier = Modifier.fillMaxWidth().height(52.dp),
                             enabled = input.isNotBlank(),
                         ) {
