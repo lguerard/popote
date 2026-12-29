@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import secrets
 from datetime import date
 from uuid import UUID
@@ -6,6 +7,8 @@ from weakref import WeakKeyDictionary
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, UploadFile, File
 from sqlalchemy import func, select, or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
+
+logger = logging.getLogger(__name__)
 from ..database import get_db
 from ..deps import current_user
 from ..models.cook_log import CookLog
@@ -288,10 +291,10 @@ async def _bulk_thumbnail_status(
     without_photo = 0
     generating = 0
     for thumb, orig, version, is_gen in rows:
+        if not (orig or thumb):
+            without_photo += 1
         if is_gen:
             generating += 1
-        elif not (orig or thumb):
-            without_photo += 1
         elif version == latest:
             up_to_date += 1
         else:
@@ -321,7 +324,7 @@ async def regenerate_all_thumbnails(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(current_user),
 ):
-    """Regénère séquentiellement toutes les vignettes ayant une photo et pas encore au dernier style."""
+    """Regénère séquentiellement toutes les vignettes pas encore au dernier style (v3)."""
     latest = image_service.THUMBNAIL_STYLE_VERSION
     rows = (await db.execute(
         select(Recipe)
@@ -329,7 +332,6 @@ async def regenerate_all_thumbnails(
             Recipe.owner_id == user.id,
             Recipe.status == ExtractionStatus.done,
             Recipe.thumbnail_generating.is_(False),
-            or_(Recipe.original_thumbnail_url.is_not(None), Recipe.thumbnail_url.is_not(None)),
             or_(Recipe.thumbnail_style_version.is_(None), Recipe.thumbnail_style_version < latest),
         )
         .order_by(Recipe.created_at.desc())
@@ -482,16 +484,13 @@ async def generate_thumbnail(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(current_user),
 ):
-    """Lance la génération img2img en arrière-plan ; le client suit via GET /recipes/{id}.
+    """Lance la génération d'une illustration propre du plat en arrière-plan.
 
-    Exige une vraie photo du plat (original_thumbnail_url ou thumbnail_url)
-    sur laquelle baser l'illustration. La toute première génération doit
-    télécharger le modèle (~2 Go) avant de produire quoi que ce soit : une
-    réponse synchrone dépasserait les délais de nginx/Cloudflare.
+    Si une image existe, le modèle de vision vérifie d'abord qu'elle montre
+    le plat fini proprement avant d'utiliser img2img ; sinon (visage, texte,
+    absence de photo ou lien expiré), imagegen peint le plat depuis la recette.
     """
     recipe = await _owned_recipe(db, recipe_id, user)
-    if not (recipe.original_thumbnail_url or recipe.thumbnail_url):
-        raise HTTPException(400, _MISSING_BASE_PHOTO_MSG)
     recipe.thumbnail_generating = True
     recipe.thumbnail_error = None
     await db.commit()
@@ -537,19 +536,23 @@ async def _run_thumbnail_generation(recipe_id: UUID):
             if not recipe:
                 return
             base_url = recipe.original_thumbnail_url or recipe.thumbnail_url
-            if not base_url:
-                recipe.thumbnail_generating = False
-                recipe.thumbnail_error = _MISSING_BASE_PHOTO_MSG
-                await db.commit()
-                return
-
+            source_bytes: bytes | None = None
+            preserved_original: str | None = recipe.original_thumbnail_url
             saved_new_original: str | None = None
             try:
-                source_bytes, preserved_original, newly_saved = await image_service.load_source_image(
-                    recipe.id, base_url,
-                )
-                if newly_saved:
-                    saved_new_original = preserved_original
+                if base_url:
+                    try:
+                        source_bytes, preserved_original, newly_saved = await image_service.load_source_image(
+                            recipe.id, base_url,
+                        )
+                        if newly_saved:
+                            saved_new_original = preserved_original
+                    except Exception:
+                        logger.warning(
+                            "Image source illisible pour %s (%s), génération propre depuis la recette",
+                            recipe.id, base_url, exc_info=True,
+                        )
+                        source_bytes = None
                 image_bytes = await asyncio.wait_for(
                     image_service.generate_recipe_image(
                         recipe.title, recipe.description, recipe.category,
@@ -560,9 +563,10 @@ async def _run_thumbnail_generation(recipe_id: UUID):
                 )
                 new_url = image_service.save_thumbnail_bytes(recipe.id, image_bytes, "png")
                 # Ne jamais supprimer la photo d'origine lors du remplacement.
-                if recipe.thumbnail_url != preserved_original:
+                if recipe.thumbnail_url and recipe.thumbnail_url != preserved_original:
                     image_service.delete_local_thumbnail(recipe.thumbnail_url)
-                recipe.original_thumbnail_url = preserved_original
+                if preserved_original:
+                    recipe.original_thumbnail_url = preserved_original
                 recipe.thumbnail_url = new_url
                 recipe.thumbnail_style_version = image_service.THUMBNAIL_STYLE_VERSION
                 recipe.thumbnail_generating = False

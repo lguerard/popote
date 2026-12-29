@@ -697,7 +697,7 @@ const fr = {
   },
   illustrations: {
     title: 'Illustrations des recettes',
-    intro: 'Regénère les vignettes au style aquarelle à partir de la vraie photo de chaque plat, en ignorant celles déjà refaites avec la dernière version.',
+    intro: 'Analyse chaque photo pour ne garder que les vraies photos de plats propres et génère une illustration centrée sur le plat, en ignorant celles déjà refaites avec la dernière version.',
     button: 'Réanalyser les images ({n})',
     buttonShort: 'Réanalyser {n} images',
     buttonShortOne: 'Réanalyser 1 image',
@@ -1524,7 +1524,7 @@ const en = {
   },
   illustrations: {
     title: 'Recipe illustrations',
-    intro: 'Regenerate watercolor-style thumbnails from each dish’s real photo, skipping those already redone with the latest version.',
+    intro: 'Inspects each photo to keep only clean dish photos and generates a centered dish illustration, skipping those already redone with the latest version.',
     button: 'Re-analyze images ({n})',
     buttonShort: 'Re-analyze {n} images',
     buttonShortOne: 'Re-analyze 1 image',

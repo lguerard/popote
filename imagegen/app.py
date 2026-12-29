@@ -51,7 +51,7 @@ PRESET = _PRESETS.get(MODEL_ID, _DEFAULT_PRESET)
 STEPS = _setting("steps", PRESET["steps"], int)
 GUIDANCE = _setting("guidance", PRESET["guidance"], float)
 SIZE = _setting("size", PRESET["size"], int)
-IMG2IMG_STRENGTH = _setting("strength", 0.62, float)
+IMG2IMG_STRENGTH = _setting("strength", 0.72, float)
 
 app = FastAPI(title="Popote Image Generator")
 
