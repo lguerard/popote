@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { getRecipe, updateRecipe, uploadThumbnail, generateThumbnail, restoreThumbnail } from '../api'
 import { useAuth } from '../auth'
+import { categorieImage } from '../categories'
 import { fromRows, toRows } from '../lignesRecette'
 
 export default function ModifierRecette() {
@@ -152,7 +153,9 @@ export default function ModifierRecette() {
             {form.thumbnail_url ? (
               <img src={form.thumbnail_url} alt="" className="w-full h-full object-cover" />
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-3xl text-gray-300">🍽️</div>
+              <div className="w-full h-full flex items-center justify-center bg-orange-50">
+                <img src={categorieImage(form.category)} alt="" className="w-14 h-14 object-contain drop-shadow-sm" />
+              </div>
             )}
           </div>
           <div className="flex flex-col gap-2">

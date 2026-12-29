@@ -67,7 +67,9 @@ import com.popote.data.Recipe
 import com.popote.ui.components.BentoTile
 import com.popote.ui.components.LocalServerUrl
 import com.popote.ui.components.RecipeCard
+import androidx.annotation.DrawableRes
 import com.popote.ui.components.RecipePlaceholder
+import com.popote.ui.components.categoryDrawable
 import com.popote.ui.components.heroColors
 import com.popote.ui.components.imageUrl
 import com.popote.ui.components.ingredientAmount
@@ -288,7 +290,12 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             CATEGORIES.forEach { cat ->
-                                RoundChip(tr(cat.label), selected = selectedCategory == cat.value, onClick = { vm.setCategory(cat.value) })
+                                RoundChip(
+                                    label = tr(cat.label),
+                                    selected = selectedCategory == cat.value,
+                                    onClick = { vm.setCategory(cat.value) },
+                                    iconRes = cat.value?.let(::categoryDrawable),
+                                )
                             }
                         }
                         Row(
@@ -357,7 +364,13 @@ fun HomeScreen(
 
 /** Filtre en pilule, plus grand que le FilterChip par défaut (doigt mouillé en cuisine). */
 @Composable
-private fun RoundChip(label: String, selected: Boolean, onClick: () -> Unit, tonal: Boolean = false) {
+private fun RoundChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    tonal: Boolean = false,
+    @DrawableRes iconRes: Int? = null,
+) {
     val cs = MaterialTheme.colorScheme
     val hero = heroColors()
     Surface(
@@ -376,7 +389,19 @@ private fun RoundChip(label: String, selected: Boolean, onClick: () -> Unit, ton
         border = if (selected) null else BorderStroke(1.5.dp, cs.outlineVariant),
         modifier = Modifier.height(44.dp),
     ) {
-        Box(Modifier.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.padding(start = if (iconRes != null) 10.dp else 18.dp, end = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (iconRes != null) {
+                Image(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
             Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         }
     }

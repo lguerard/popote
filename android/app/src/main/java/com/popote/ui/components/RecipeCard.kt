@@ -1,6 +1,8 @@
 package com.popote.ui.components
 
 import com.popote.data.tr
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -15,10 +17,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
+import com.popote.R
 import com.popote.data.Recipe
 import com.popote.ui.screens.sourceLabel
 
@@ -95,16 +99,30 @@ fun RecipeCard(recipe: Recipe, onClick: () -> Unit) {
     }
 }
 
-private val CATEGORY_EMOJI = mapOf(
-    "petit-déjeuner" to "☕", "entrée" to "🥗", "plat" to "🍲", "dessert" to "🍰",
-    "snack" to "🥨", "soupe" to "🍜", "apéritif" to "🥂", "boisson" to "🥤", "sauce" to "🫙",
-)
+@DrawableRes
+fun categoryDrawable(category: String?): Int = when (category) {
+    "petit-déjeuner" -> R.drawable.cat_petit_dej
+    "entrée" -> R.drawable.cat_entree
+    "plat" -> R.drawable.cat_plat
+    "dessert" -> R.drawable.cat_dessert
+    "snack" -> R.drawable.cat_snack
+    "soupe" -> R.drawable.cat_soupe
+    "apéritif" -> R.drawable.cat_aperitif
+    "boisson" -> R.drawable.cat_boisson
+    "sauce" -> R.drawable.cat_sauce
+    else -> R.drawable.cat_plat
+}
 
 @Composable
 fun RecipePlaceholder(category: String?) {
     Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxSize()) {
         Box(contentAlignment = Alignment.Center) {
-            Text(CATEGORY_EMOJI[category] ?: "🍽️", style = MaterialTheme.typography.displaySmall)
+            Image(
+                painter = painterResource(categoryDrawable(category)),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(0.62f),
+            )
         }
     }
 }
