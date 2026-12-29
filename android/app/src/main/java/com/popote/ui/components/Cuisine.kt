@@ -128,7 +128,7 @@ internal enum class Dessin(@DrawableRes val image: Int, val hauteur: Int) {
     POIS(R.drawable.img_pois, 44), RADIS(R.drawable.img_radis, 46), RAISIN(R.drawable.img_raisin, 50),
     SAUMON(R.drawable.img_saumon, 40), SAUCISSE(R.drawable.img_saucisse, 42), SOJA(R.drawable.img_soja, 64),
     SUCRE(R.drawable.img_sucre, 44), VANILLE(R.drawable.img_vanille, 44), VINAIGRE(R.drawable.img_vinaigre, 68),
-    YAOURT(R.drawable.img_yaourt, 48),
+    YAOURT(R.drawable.img_yaourt, 48), SALADE(R.drawable.img_salade, 48),
 }
 
 private data class Recipient(

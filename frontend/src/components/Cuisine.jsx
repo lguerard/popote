@@ -17,7 +17,7 @@ const HAUTEURS = {
   celeri: 60, cerise: 42, chou: 48, coco: 46, concombre: 54, confiture: 52, creme: 48, fenouil: 52, figue: 44,
   jambon: 40, kiwi: 42, lentille: 44, mangue: 48, melon: 44, moule: 42, moutarde: 50, mozzarella: 42, pate: 44,
   peche: 46, pesto: 42, piment: 48, poire: 52, pois: 44, radis: 46, raisin: 50, saumon: 40, saucisse: 42,
-  soja: 64, sucre: 44, vanille: 44, vinaigre: 68, yaourt: 48,
+  soja: 64, sucre: 44, vanille: 44, vinaigre: 68, yaourt: 48, salade: 48,
 }
 
 /** Un ingrédient posé sur la ligne y = 0, centré sur x = 0. */
