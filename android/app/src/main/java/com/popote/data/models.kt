@@ -278,6 +278,11 @@ data class BulkThumbnailStatus(
     val queued: Int = 0,
 )
 
+data class TagCount(
+    val tag: String,
+    val count: Int = 0,
+)
+
 // Import de plusieurs liens (extraits l'un après l'autre par le serveur)
 data class BatchExtractionRequest(val text: String)
 data class BatchItem(val recipe_id: String, val input: String)

@@ -616,6 +616,17 @@ private val INTERFACE = mapOf(
     "Voir l'image en plein écran" to "View full image",
     "Supprimer l'image" to "Delete image",
     "Générer une illustration (IA) si aucune image" to "Generate an AI illustration if there is no image",
+    "Catégorie" to "Category",
+    "Aucune catégorie" to "No category",
+    "+ Catégorie" to "+ Category",
+    "+ Tag" to "+ Tag",
+    "Modifier les tags" to "Edit tags",
+    "Retirer" to "Remove",
+    "Suggestions" to "Suggestions",
+    "Proposer et ajouter des tags" to "Suggest and add tags",
+    "Propose des tags adaptés à cette recette (en regardant mes tags existants) et ajoute-les." to "Suggest suitable tags for this recipe (checking my existing tags) and add them.",
+    "Pose une question sur tes recettes, tes tags, tes carnets, ton planning ou ta liste de courses. " to "Ask a question about your recipes, tags, collections, meal plan or shopping list. ",
+    "Je peux aussi organiser tes recettes (tags, catégorie, carnets, favoris) ou remplir ton frigo." to "I can also organize your recipes (tags, category, collections, favorites) or add to your fridge.",
 )
 
 /** Succès : noms et descriptions écrits par le serveur (achievement_service.py). */

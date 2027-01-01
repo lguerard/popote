@@ -94,6 +94,7 @@ fun RecipeDetailScreen(
     // pour ce nombre de portions.
     startCooking: Boolean = false,
     startServings: Int? = null,
+    refreshKey: Long = 0L,
     vm: RecipeDetailViewModel = viewModel(),
 ) {
     // [original] pour modifier, [recipe] pour afficher (traduite si besoin).
@@ -106,6 +107,7 @@ fun RecipeDetailScreen(
     val notesSaving by vm.notesSaving.collectAsState()
     val history by vm.history.collectAsState()
     val collections by vm.collections.collectAsState()
+    val allTags by vm.allTags.collectAsState()
     val accounts by vm.accounts.collectAsState()
     val sendResult by vm.sendResult.collectAsState()
     var showSend by remember { mutableStateOf(false) }
@@ -114,6 +116,8 @@ fun RecipeDetailScreen(
     var showCookedDialog by remember { mutableStateOf(false) }
     var showReextractDialog by remember { mutableStateOf(false) }
     var showCollections by remember { mutableStateOf(false) }
+    var showCategoryDialog by remember { mutableStateOf(false) }
+    var showTagsDialog by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var cookingMode by rememberSaveable { mutableStateOf(startCooking) }
     var askIngredient by remember { mutableStateOf<Ingredient?>(null) }
@@ -132,7 +136,7 @@ fun RecipeDetailScreen(
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
 
-    LaunchedEffect(recipeId) { vm.load(recipeId) }
+    LaunchedEffect(recipeId, refreshKey) { vm.load(recipeId) }
     // Portions choisies sur l'accueil : appliquées une fois la recette chargée.
     var servingsApplied by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(recipe?.servings) {
@@ -235,6 +239,27 @@ fun RecipeDetailScreen(
             onToggle = vm::toggleCollection,
             onCreate = vm::createCollection,
             onDismiss = { showCollections = false },
+        )
+    }
+
+    if (showCategoryDialog && original != null) {
+        CategoryPickerDialog(
+            current = original!!.category,
+            onDismiss = { showCategoryDialog = false },
+            onSelect = { cat ->
+                vm.setCategory(cat)
+                showCategoryDialog = false
+            },
+        )
+    }
+
+    if (showTagsDialog && original != null) {
+        TagEditorDialog(
+            initialTags = original!!.tags,
+            suggestions = allTags.map { it.tag },
+            saving = saving,
+            onDismiss = { showTagsDialog = false },
+            onSave = { nextTags -> vm.setTags(nextTags) { showTagsDialog = false } },
         )
     }
 
@@ -400,6 +425,8 @@ fun RecipeDetailScreen(
                 onAskAssistant = { recipe?.let { onAskAssistant(it, null) } },
                 onIngredientClick = { askIngredient = it },
                 onGenerateImage = vm::generateImage,
+                onEditCategory = { showCategoryDialog = true },
+                onEditTags = { vm.loadTags(); showTagsDialog = true },
                 history = history,
                 onRate = vm::setRating,
                 onToggleCookAgain = vm::toggleCookAgain,
@@ -411,6 +438,138 @@ fun RecipeDetailScreen(
 }
 
 // ── Dialogues ─────────────────────────────────────────────────────────────────
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun CategoryPickerDialog(
+    current: String?,
+    onDismiss: () -> Unit,
+    onSelect: (String?) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("Catégorie")) },
+        text = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CATEGORIES.filter { it.value != null }.forEach { cat ->
+                    FilterChip(
+                        selected = current == cat.value,
+                        onClick = { onSelect(if (current == cat.value) null else cat.value) },
+                        label = { Text("${cat.emoji} ${tr(cat.label)}") },
+                    )
+                }
+                if (current != null) {
+                    AssistChip(
+                        onClick = { onSelect(null) },
+                        label = { Text(tr("Aucune catégorie")) },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(tr("Fermer")) }
+        },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun TagEditorDialog(
+    initialTags: List<String>,
+    suggestions: List<String>,
+    saving: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (List<String>) -> Unit,
+) {
+    val maxTags = 12
+    var tags by remember { mutableStateOf(initialTags) }
+    var draft by remember { mutableStateOf("") }
+
+    fun normalize(raw: String): String =
+        raw.trim().replace(Regex("""\s+"""), " ").trim(' ', '#', '.', ',', ';').lowercase().take(40).trim()
+
+    fun addRaw(raw: String) {
+        val next = tags.toMutableList()
+        val seen = tags.map { normalize(it) }.toMutableSet()
+        for (piece in raw.split(',')) {
+            val clean = normalize(piece)
+            if (clean.isNotEmpty() && seen.add(clean) && next.size < maxTags) {
+                next.add(clean)
+            }
+        }
+        tags = next
+        draft = ""
+    }
+
+    val query = normalize(draft)
+    val currentKeys = tags.map { normalize(it) }.toSet()
+    val filteredSuggestions = suggestions
+        .filter { val k = normalize(it); k.isNotEmpty() && k !in currentKeys && (query.isEmpty() || query in k) }
+        .take(10)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("Modifier les tags")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (tags.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        tags.forEachIndexed { idx, tag ->
+                            InputChip(
+                                selected = true,
+                                onClick = { tags = tags.filterIndexed { i, _ -> i != idx } },
+                                label = { Text(tag) },
+                                trailingIcon = { Icon(Icons.Default.Close, tr("Retirer"), Modifier.size(16.dp)) },
+                            )
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { if (',' in it) addRaw(it) else draft = it },
+                        placeholder = { Text(tr("facile, végétarien, rapide")) },
+                        singleLine = true,
+                        enabled = !saving && tags.size < maxTags,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        onClick = { addRaw(draft) },
+                        enabled = !saving && normalize(draft).isNotEmpty() && tags.size < maxTags,
+                    ) {
+                        Icon(Icons.Default.Add, tr("Ajouter"))
+                    }
+                }
+                if (filteredSuggestions.isNotEmpty() && tags.size < maxTags) {
+                    Text(tr("Suggestions"), style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        filteredSuggestions.forEach { sugg ->
+                            AssistChip(onClick = { addRaw(sugg) }, label = { Text("+ $sugg") })
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(tags) }, enabled = !saving) {
+                Text(if (saving) tr("Enregistrement…") else tr("Enregistrer"))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(tr("Annuler")) }
+        },
+    )
+}
 
 @Composable
 private fun RenameDialog(current: String, saving: Boolean, error: String?, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
@@ -708,6 +867,8 @@ private fun RecipeContent(
     onAskAssistant: () -> Unit = {},
     onIngredientClick: (Ingredient) -> Unit = {},
     onGenerateImage: () -> Unit = {},
+    onEditCategory: () -> Unit = {},
+    onEditTags: () -> Unit = {},
     // Non null : la fiche vient du téléphone, le serveur ne répond pas.
     onRetry: (() -> Unit)? = null,
     history: List<CookLog>,
@@ -943,12 +1104,19 @@ private fun RecipeContent(
 
         item {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (recipe.category != null) {
-                    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.primaryContainer) {
-                        Text(tr(recipe.category), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-                    }
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    onClick = onEditCategory,
+                    shape = MaterialTheme.shapes.small,
+                    color = if (recipe.category != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                ) {
+                    Text(
+                        text = if (recipe.category != null) "${tr(recipe.category)} ▾" else tr("+ Catégorie"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (recipe.category != null) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
                 }
                 recipe.tags.forEach { tag ->
                     Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceVariant) {
@@ -956,6 +1124,10 @@ private fun RecipeContent(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                     }
                 }
+                AssistChip(
+                    onClick = onEditTags,
+                    label = { Text(if (recipe.tags.isEmpty()) tr("+ Tag") else tr("Modifier les tags")) },
+                )
             }
         }
 

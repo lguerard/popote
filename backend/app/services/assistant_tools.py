@@ -5,9 +5,11 @@ les routes de l'API. Le partage entre comptes COPIE les recettes chez le
 destinataire (services/sharing.py) : filtrer sur le propriétaire couvre
 donc aussi les recettes reçues, sans jamais exposer celles d'autrui.
 
-Aucun outil ne supprime ni ne modifie une recette : les seules écritures
-sont des AJOUTS (au planning, à la liste de courses, et une nouvelle
-recette rédigée par l'assistant), signalés à l'interface par une « action ».
+Aucun outil ne supprime quoi que ce soit ni ne modifie les ingrédients ou
+les étapes d'une recette existante : les écritures sont des ajouts (planning,
+courses, frigo, carnets, nouvelle recette rédigée par l'assistant) et des
+mises à jour ciblées de métadonnées (tags, catégorie, favori, note, à
+refaire, notes perso, portions, temps), signalées par une « action ».
 
 Les arguments viennent du modèle : ils sont validés strictement (champs
 inconnus refusés, bornes de longueur), et toute erreur revient au modèle
@@ -26,7 +28,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from sqlalchemy import Text, and_, cast, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..models.collection import Collection, CollectionRecipe
 from ..models.meal_plan import MealPlan, MealType
+from ..models.pantry import PantryItem
 from ..models.recipe import ExtractionStatus, Recipe, SourceType
 from . import achievement_service, grocery, pantry, recipe_parsing, sharing, shopping_list, substitutions
 from .recipe_parsing import CATEGORIES, as_list
@@ -40,6 +44,8 @@ MAX_SHOPPING_LINES = 60
 MAX_TOOL_RESULT_CHARS = 2500
 MAX_STEP_CHARS = 400
 MAX_SIMILAR_RESULTS = 5
+MAX_TAGS_PER_RECIPE = 12
+MAX_BATCH_RECIPES = 15
 # En tête de la description d'une recette rédigée par l'assistant.
 GENERATED_NOTICES = {
     "fr": "Recette créée par l'assistant : quantités et temps à vérifier.",
@@ -119,6 +125,7 @@ class SearchArgs(_Args):
     texte: str | None = Field(None, max_length=100)
     ingredients: list[ShortText] | None = Field(None, max_length=8)
     categorie: str | None = None
+    tag: ShortText | None = None
     max_minutes: int | None = Field(None, ge=1, le=1440)
     favoris: bool | None = None
 
@@ -274,6 +281,79 @@ class AddShoppingArgs(_Args):
         return None if value is None else str(_recipe_uuid(value))
 
 
+class UpdateRecipeArgs(_Args):
+    recette_id: str
+    ajouter_tags: list[ShortText] | None = Field(None, max_length=10)
+    retirer_tags: list[ShortText] | None = Field(None, max_length=10)
+    tags: list[ShortText] | None = Field(None, max_length=MAX_TAGS_PER_RECIPE)
+    categorie: str | None = None
+    favori: bool | None = None
+    note: int | None = Field(None, ge=1, le=5)
+    a_refaire: bool | None = None
+    notes_perso: str | None = Field(None, max_length=1000)
+    portions: int | None = Field(None, ge=1, le=100)
+    preparation_min: int | None = Field(None, ge=0, le=1440)
+    cuisson_min: int | None = Field(None, ge=0, le=2880)
+
+    @field_validator("recette_id")
+    @classmethod
+    def _id(cls, value):
+        return str(_recipe_uuid(value))
+
+    @field_validator("categorie")
+    @classmethod
+    def _category(cls, value):
+        if value is None:
+            return None
+        value = value.strip().lower()
+        if value not in CATEGORIES:
+            raise ValueError(f"catégorie inconnue, choisir parmi : {', '.join(CATEGORIES)}")
+        return value
+
+
+class BatchTagArgs(_Args):
+    recette_ids: list[str] = Field(..., min_length=1, max_length=MAX_BATCH_RECIPES)
+    ajouter: list[ShortText] | None = Field(None, max_length=8)
+    retirer: list[ShortText] | None = Field(None, max_length=8)
+
+    @field_validator("recette_ids")
+    @classmethod
+    def _ids(cls, values):
+        seen: list[str] = []
+        for value in values:
+            rid = str(_recipe_uuid(value))
+            if rid not in seen:
+                seen.append(rid)
+        return seen
+
+
+class AddToCollectionArgs(_Args):
+    recette_ids: list[str] = Field(..., min_length=1, max_length=MAX_BATCH_RECIPES)
+    carnet_id: str | None = None
+    nom_carnet: str | None = Field(None, min_length=1, max_length=100)
+    emoji: str | None = Field(None, max_length=8)
+
+    @field_validator("recette_ids")
+    @classmethod
+    def _rids(cls, values):
+        seen: list[str] = []
+        for value in values:
+            rid = str(_recipe_uuid(value))
+            if rid not in seen:
+                seen.append(rid)
+        return seen
+
+    @field_validator("carnet_id")
+    @classmethod
+    def _cid(cls, value):
+        return None if value is None else str(_recipe_uuid(value))
+
+
+class AddPantryArgs(_Args):
+    elements: list[ShortText] = Field(..., min_length=1, max_length=20)
+    a_consommer_vite: bool = False
+
+
 # ---------------------------------------------------------------------------
 # Lecture des recettes
 # ---------------------------------------------------------------------------
@@ -317,6 +397,8 @@ def summary(recipe: Recipe) -> dict:
         out["favori"] = True
     if recipe.rating:
         out["note"] = recipe.rating
+    if recipe.tags:
+        out["tags"] = list(recipe.tags)
     return out
 
 
@@ -383,30 +465,41 @@ async def search_recipes(ctx: ToolContext, args: SearchArgs) -> ToolOutcome:
 
     rows: list[Recipe] = []
     texte = (args.texte or "").strip()
+    sql_limit = None if args.tag else MAX_SEARCH_RESULTS + 1
     if texte and ctx.db.get_bind().dialect.name == "postgresql":
         french = literal_column("'french'::regconfig")
         document = func.to_tsvector(french, func.concat_ws(
             " ", Recipe.title, Recipe.description, ingredients_text, cast(Recipe.tags, Text),
         ))
         query = func.plainto_tsquery(french, texte)
-        rows = (await ctx.db.execute(
-            base.where(document.op("@@")(query))
-            .order_by(func.ts_rank(document, query).desc(), Recipe.created_at.desc())
-            .limit(MAX_SEARCH_RESULTS + 1)
-        )).scalars().all()
+        stmt = base.where(document.op("@@")(query)).order_by(
+            func.ts_rank(document, query).desc(), Recipe.created_at.desc()
+        )
+        if sql_limit is not None:
+            stmt = stmt.limit(sql_limit)
+        rows = (await ctx.db.execute(stmt)).scalars().all()
     if texte and not rows:
         words = [w for w in texte.replace(",", " ").split() if len(w) >= 3][:6] or [texte]
-        rows = (await ctx.db.execute(
-            base.where(or_(*(
-                or_(_contains(Recipe.title, w), _contains(Recipe.description, w),
-                    _contains(ingredients_text, w))
-                for w in words
-            ))).order_by(Recipe.created_at.desc()).limit(MAX_SEARCH_RESULTS + 1)
-        )).scalars().all()
+        stmt = base.where(or_(*(
+            or_(_contains(Recipe.title, w), _contains(Recipe.description, w),
+                _contains(ingredients_text, w))
+            for w in words
+        ))).order_by(Recipe.created_at.desc())
+        if sql_limit is not None:
+            stmt = stmt.limit(sql_limit)
+        rows = (await ctx.db.execute(stmt)).scalars().all()
     if not texte:
-        rows = (await ctx.db.execute(
-            base.order_by(Recipe.created_at.desc()).limit(MAX_SEARCH_RESULTS + 1)
-        )).scalars().all()
+        stmt = base.order_by(Recipe.created_at.desc())
+        if sql_limit is not None:
+            stmt = stmt.limit(sql_limit)
+        rows = (await ctx.db.execute(stmt)).scalars().all()
+
+    if args.tag:
+        wanted = recipe_parsing._fold(args.tag.strip().lower().strip(" #.,;"))
+        rows = [
+            r for r in rows
+            if any(recipe_parsing._fold(str(t)) == wanted for t in as_list(r.tags))
+        ]
 
     more = len(rows) > MAX_SEARCH_RESULTS
     rows = rows[:MAX_SEARCH_RESULTS]
@@ -777,6 +870,256 @@ async def add_to_shopping(ctx: ToolContext, args: AddShoppingArgs) -> ToolOutcom
     )
 
 
+def _merge_tags(current, *, add=None, remove=None, replace=None) -> list[str]:
+    """Calcule la liste de tags finale (normalisée, sans doublons, bornée)."""
+    if replace is not None:
+        return recipe_parsing.normalize_tags(replace, limit=MAX_TAGS_PER_RECIPE)
+    existing = recipe_parsing.normalize_tags(current or [], limit=MAX_TAGS_PER_RECIPE)
+    if remove:
+        drop = {recipe_parsing._fold(t.strip().lower().strip(" #.,;")) for t in remove if t}
+        existing = [t for t in existing if recipe_parsing._fold(t) not in drop]
+    if add:
+        existing = recipe_parsing.normalize_tags(existing + list(add), limit=MAX_TAGS_PER_RECIPE)
+    return existing
+
+
+async def list_tags(ctx: ToolContext, _args: NoArgs) -> ToolOutcome:
+    rows = (await ctx.db.execute(
+        select(Recipe.tags).where(_owned_done(ctx.user_id))
+    )).scalars().all()
+    counts: dict[str, int] = {}
+    forms: dict[str, dict[str, int]] = {}
+    for tags in rows:
+        seen: set[str] = set()
+        for raw in as_list(tags):
+            tag = " ".join(str(raw).split()).strip(" #.,;")
+            if not tag:
+                continue
+            key = tag.lower()
+            forms.setdefault(key, {})
+            forms[key][tag] = forms[key].get(tag, 0) + 1
+            if key not in seen:
+                seen.add(key)
+                counts[key] = counts.get(key, 0) + 1
+    ranked = sorted(
+        (
+            (max(forms[k].items(), key=lambda kv: (kv[1], kv[0] == k))[0], c)
+            for k, c in counts.items()
+        ),
+        key=lambda item: (-item[1], item[0].lower()),
+    )
+    result = {"tags": [{"tag": t, "recettes": c} for t, c in ranked[:50]], "total": len(ranked)}
+    if not ranked:
+        result["remarque"] = "Aucun tag utilisé pour l'instant."
+    return ToolOutcome(result)
+
+
+async def update_recipe_meta(ctx: ToolContext, args: UpdateRecipeArgs) -> ToolOutcome:
+    if args.tags is not None and (args.ajouter_tags or args.retirer_tags):
+        raise ToolError("Utilise soit `tags` (remplacement), soit `ajouter_tags`/`retirer_tags`, pas les deux.")
+    updates_requested = any(
+        getattr(args, field) is not None
+        for field in (
+            "ajouter_tags", "retirer_tags", "tags", "categorie", "favori",
+            "note", "a_refaire", "notes_perso", "portions", "preparation_min", "cuisson_min",
+        )
+    )
+    if not updates_requested:
+        raise ToolError("Indique au moins un champ à modifier (tags, categorie, favori, note, etc.).")
+
+    recipe = await owned_recipe(ctx, args.recette_id)
+    changes: dict = {}
+
+    if args.tags is not None or args.ajouter_tags or args.retirer_tags:
+        next_tags = _merge_tags(
+            recipe.tags, add=args.ajouter_tags, remove=args.retirer_tags, replace=args.tags,
+        )
+        if next_tags != list(recipe.tags or []):
+            recipe.tags = next_tags
+            changes["tags"] = next_tags
+
+    if args.categorie is not None and args.categorie != recipe.category:
+        recipe.category = args.categorie
+        changes["categorie"] = args.categorie
+    if args.favori is not None and args.favori != bool(recipe.is_favorite):
+        recipe.is_favorite = args.favori
+        changes["favori"] = args.favori
+    if args.note is not None and args.note != recipe.rating:
+        recipe.rating = args.note
+        changes["note"] = args.note
+    if args.a_refaire is not None and args.a_refaire != recipe.cook_again:
+        recipe.cook_again = args.a_refaire
+        changes["a_refaire"] = args.a_refaire
+    if args.notes_perso is not None and args.notes_perso != (recipe.notes or ""):
+        recipe.notes = args.notes_perso or None
+        changes["notes_perso"] = recipe.notes
+    if args.portions is not None and args.portions != recipe.servings:
+        recipe.servings = args.portions
+        changes["portions"] = args.portions
+    if args.preparation_min is not None and (args.preparation_min or None) != recipe.prep_time:
+        recipe.prep_time = args.preparation_min or None
+        changes["preparation_min"] = recipe.prep_time
+    if args.cuisson_min is not None and (args.cuisson_min or None) != recipe.cook_time:
+        recipe.cook_time = args.cuisson_min or None
+        changes["cuisson_min"] = recipe.cook_time
+
+    if not changes:
+        return ToolOutcome(
+            {"id": str(recipe.id), "titre": recipe.title, "remarque": "Aucun changement."},
+            recipes=[card(recipe)],
+        )
+
+    await ctx.db.commit()
+    return ToolOutcome(
+        {"id": str(recipe.id), "titre": recipe.title, "modifie": changes,
+         "lien": f"/recettes/{recipe.id}"},
+        recipes=[card(recipe)],
+        action={"kind": "recette", "label": f"Recette modifiée : {recipe.title}", "recipe_id": str(recipe.id)},
+    )
+
+
+async def batch_tag_recipes(ctx: ToolContext, args: BatchTagArgs) -> ToolOutcome:
+    if not args.ajouter and not args.retirer:
+        raise ToolError("Indique des tags à ajouter et/ou à retirer.")
+    # Tout ou rien : si une recette n'appartient pas au compte, rien n'est écrit.
+    recipes = [await owned_recipe(ctx, rid) for rid in args.recette_ids]
+    changed_recipes: list[Recipe] = []
+    for recipe in recipes:
+        next_tags = _merge_tags(recipe.tags, add=args.ajouter, remove=args.retirer)
+        if next_tags != list(recipe.tags or []):
+            recipe.tags = next_tags
+            changed_recipes.append(recipe)
+    if not changed_recipes:
+        return ToolOutcome(
+            {"modifiees": 0, "remarque": "Aucun changement (tags déjà à jour)."},
+            recipes=[card(r) for r in recipes[:MAX_SEARCH_RESULTS]],
+        )
+    await ctx.db.commit()
+    count = len(changed_recipes)
+    action: dict = {
+        "kind": "recette",
+        "label": f"Tags modifiés : {count} recette{'s' if count > 1 else ''}",
+    }
+    if count == 1:
+        action["recipe_id"] = str(changed_recipes[0].id)
+    return ToolOutcome(
+        {"modifiees": count, "recettes": [{"id": str(r.id), "titre": r.title, "tags": r.tags} for r in changed_recipes]},
+        recipes=[card(r) for r in changed_recipes[:MAX_SEARCH_RESULTS]],
+        action=action,
+    )
+
+
+async def list_collections_tool(ctx: ToolContext, _args: NoArgs) -> ToolOutcome:
+    cols = (await ctx.db.execute(
+        select(Collection).where(Collection.owner_id == ctx.user_id).order_by(Collection.created_at.desc())
+    )).scalars().all()
+    if not cols:
+        return ToolOutcome({"carnets": [], "remarque": "Aucun carnet pour l'instant."})
+    counts_rows = (await ctx.db.execute(
+        select(CollectionRecipe.collection_id, func.count(Recipe.id))
+        .join(Recipe, Recipe.id == CollectionRecipe.recipe_id)
+        .where(
+            CollectionRecipe.collection_id.in_([c.id for c in cols]),
+            _owned_done(ctx.user_id),
+        )
+        .group_by(CollectionRecipe.collection_id)
+    )).all()
+    counts = {cid: n for cid, n in counts_rows}
+    return ToolOutcome({
+        "carnets": [
+            {"id": str(c.id), "nom": c.name, **({"emoji": c.emoji} if c.emoji else {}),
+             "recettes": counts.get(c.id, 0)}
+            for c in cols
+        ],
+    })
+
+
+async def add_to_collection_tool(ctx: ToolContext, args: AddToCollectionArgs) -> ToolOutcome:
+    if not args.carnet_id and not args.nom_carnet:
+        raise ToolError("Indique carnet_id (carnet existant) ou nom_carnet.")
+    recipes = [await owned_recipe(ctx, rid) for rid in args.recette_ids]
+
+    created = False
+    col: Collection | None = None
+    if args.carnet_id:
+        col = await ctx.db.get(Collection, uuid.UUID(args.carnet_id))
+        if not col or col.owner_id != ctx.user_id:
+            raise ToolError("Carnet introuvable dans le compte de l'utilisateur.")
+    else:
+        wanted = recipe_parsing._fold(args.nom_carnet.strip())
+        existing_cols = (await ctx.db.execute(
+            select(Collection).where(Collection.owner_id == ctx.user_id)
+        )).scalars().all()
+        col = next((c for c in existing_cols if recipe_parsing._fold(c.name.strip()) == wanted), None)
+        if col is None:
+            col = Collection(owner_id=ctx.user_id, name=args.nom_carnet.strip(), emoji=(args.emoji or "📒").strip()[:8])
+            ctx.db.add(col)
+            await ctx.db.flush()
+            created = True
+
+    existing_links = set((await ctx.db.execute(
+        select(CollectionRecipe.recipe_id).where(CollectionRecipe.collection_id == col.id)
+    )).scalars().all())
+    added = 0
+    already = 0
+    for recipe in recipes:
+        if recipe.id in existing_links:
+            already += 1
+        else:
+            ctx.db.add(CollectionRecipe(collection_id=col.id, recipe_id=recipe.id))
+            existing_links.add(recipe.id)
+            added += 1
+
+    if added == 0 and not created:
+        return ToolOutcome(
+            {"carnet": col.name, "carnet_id": str(col.id), "ajoutees": 0, "deja_presentes": already,
+             "remarque": "Déjà présentes dans ce carnet."},
+            recipes=[card(r) for r in recipes[:MAX_SEARCH_RESULTS]],
+        )
+
+    await ctx.db.commit()
+    label = (
+        f"Ajouté au carnet « {col.name} » : {added} recette{'s' if added > 1 else ''}"
+        if added > 0
+        else f"Carnet créé : {col.name}"
+    )
+    return ToolOutcome(
+        {"carnet": col.name, "carnet_id": str(col.id), "cree": created,
+         "ajoutees": added, "deja_presentes": already},
+        recipes=[card(r) for r in recipes[:MAX_SEARCH_RESULTS]],
+        action={"kind": "carnet", "label": label, "collection_id": str(col.id)},
+    )
+
+
+async def add_to_pantry_tool(ctx: ToolContext, args: AddPantryArgs) -> ToolOutcome:
+    added = await pantry.add_to_pantry(ctx.db, ctx.user_id, args.elements)
+    marked_soon = 0
+    if args.a_consommer_vite:
+        wanted_keys = {grocery.ingredient_key(n) or n.lower() for n in args.elements}
+        all_items = list((await ctx.db.execute(
+            select(PantryItem).where(PantryItem.owner_id == ctx.user_id)
+        )).scalars().all()) + added
+        seen_ids: set = set()
+        for item in all_items:
+            if item in seen_ids:
+                continue
+            seen_ids.add(item)
+            key = grocery.ingredient_key(item.name) or item.name.lower()
+            if key in wanted_keys and not item.use_soon:
+                item.use_soon = True
+                marked_soon += 1
+    if not added and not marked_soon:
+        return ToolOutcome(
+            {"ajoutes": 0, "remarque": "Déjà présents dans le frigo (ou limite atteinte)."},
+        )
+    await ctx.db.commit()
+    count = len(added) or marked_soon
+    return ToolOutcome(
+        {"ajoutes": [i.name for i in added], "a_consommer_vite": marked_soon},
+        action={"kind": "frigo", "label": f"Ajouté au frigo : {count} ingrédient{'s' if count > 1 else ''}"},
+    )
+
+
 # ---------------------------------------------------------------------------
 # Catalogue
 # ---------------------------------------------------------------------------
@@ -813,6 +1156,7 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
             "ingredients": {"type": "array", "items": {"type": "string"},
                             "description": "ingrédients tous requis"},
             "categorie": {"type": "string", "enum": list(CATEGORIES)},
+            "tag": {"type": "string"},
             "max_minutes": {"type": "integer", "description": "temps total maximum"},
             "favoris": {"type": "boolean"},
         }),
@@ -852,6 +1196,67 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
         "Avec recette_id : quantité utilisée dans cette recette.",
         _obj({"ingredient": {"type": "string"}, "recette_id": _ID}, ["ingredient"]),
         SubstituteArgs, substitute, "Je cherche par quoi le remplacer…",
+    ),
+    Tool(
+        "lister_tags",
+        "Tags déjà utilisés dans sa bibliothèque, avec le nombre de recettes.",
+        _obj({}),
+        NoArgs, list_tags, "Lecture de tes tags…",
+    ),
+    Tool(
+        "modifier_recette",
+        "Modifie les métadonnées d'une recette (jamais ingrédients ni étapes, ni suppression).",
+        _obj({
+            "recette_id": _ID,
+            "ajouter_tags": {"type": "array", "items": {"type": "string"}},
+            "retirer_tags": {"type": "array", "items": {"type": "string"}},
+            "tags": {"type": "array", "items": {"type": "string"}},
+            "categorie": {"type": "string", "enum": list(CATEGORIES)},
+            "favori": {"type": "boolean"},
+            "note": {"type": "integer"},
+            "a_refaire": {"type": "boolean"},
+            "notes_perso": {"type": "string"},
+            "portions": {"type": "integer"},
+            "preparation_min": {"type": "integer"},
+            "cuisson_min": {"type": "integer"},
+        }, ["recette_id"]),
+        UpdateRecipeArgs, update_recipe_meta, "Modification de la recette…", writes=True,
+    ),
+    Tool(
+        "taguer_recettes",
+        "Ajoute ou retire des tags sur 1 à 15 recettes.",
+        _obj({
+            "recette_ids": {"type": "array", "items": _ID},
+            "ajouter": {"type": "array", "items": {"type": "string"}},
+            "retirer": {"type": "array", "items": {"type": "string"}},
+        }, ["recette_ids"]),
+        BatchTagArgs, batch_tag_recipes, "Mise à jour des tags…", writes=True,
+    ),
+    Tool(
+        "carnets",
+        "Liste les carnets de l'utilisateur.",
+        _obj({}),
+        NoArgs, list_collections_tool, "Lecture de tes carnets…",
+    ),
+    Tool(
+        "ajouter_au_carnet",
+        "Ajoute 1 à 15 recettes dans un carnet existant ou nouveau.",
+        _obj({
+            "recette_ids": {"type": "array", "items": _ID},
+            "carnet_id": _ID,
+            "nom_carnet": {"type": "string"},
+            "emoji": {"type": "string"},
+        }, ["recette_ids"]),
+        AddToCollectionArgs, add_to_collection_tool, "Ajout au carnet…", writes=True,
+    ),
+    Tool(
+        "ajouter_au_frigo",
+        "Ajoute des ingrédients au frigo enregistré.",
+        _obj({
+            "elements": {"type": "array", "items": {"type": "string"}},
+            "a_consommer_vite": {"type": "boolean"},
+        }, ["elements"]),
+        AddPantryArgs, add_to_pantry_tool, "Ajout au frigo…", writes=True,
     ),
     Tool(
         "creer_recette",

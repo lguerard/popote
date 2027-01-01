@@ -26,6 +26,7 @@ export const startPasskeyLogin = (email) => api.post('/auth/passkeys/start-authe
 export const finishPasskeyLogin = (data) => api.post('/auth/passkeys/finish-authentication', data).then(r => r.data)
 
 export const getRecipes = (params) => api.get('/recipes', { params }).then(r => r.data)
+export const getTags = () => api.get('/recipes/tags').then(r => r.data)
 export const getRecipe = (id) => api.get(`/recipes/${id}`).then(r => r.data)
 export const createRecipe = (data) => api.post('/recipes', data).then(r => r.data)
 export const updateRecipe = (id, data) => api.put(`/recipes/${id}`, data).then(r => r.data)

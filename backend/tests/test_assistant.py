@@ -939,3 +939,223 @@ def test_generated_recipe_is_streamed_as_an_action(monkeypatch):
     prompt = bodies[0]["messages"][0]["content"]
     assert "creer_recette" in prompt and "remplacer_ingredient" in prompt
     assert bodies[0]["options"]["num_predict"] == assistant.NUM_PREDICT_CHAT
+
+
+# ---------------------------------------------------------------------------
+# Nouveaux pouvoirs sûrs : tags, métadonnées, carnets, frigo
+# ---------------------------------------------------------------------------
+
+def test_tags_are_exposed_filtered_and_listed_per_account():
+    async def scenario(db):
+        async with db.sessions() as s:
+            (await s.get(Recipe, db.curry)).tags = ["épicé", "rapide"]
+            (await s.get(Recipe, db.soupe)).tags = ["végétarien", "rapide"]
+            (await s.get(Recipe, db.bob_curry)).tags = ["secret-bob"]
+            await s.commit()
+        found = await call(db, db.alice, "chercher_recettes", {"tag": "EPICE"})
+        rapides = await call(db, db.alice, "chercher_recettes", {"tag": "rapide"})
+        listed = await call(db, db.alice, "lister_tags", {})
+        return db, found, rapides, listed
+
+    db, found, rapides, listed = run(scenario)
+    assert [r["id"] for r in found.result["recettes"]] == [str(db.curry)]
+    assert found.result["recettes"][0]["tags"] == ["épicé", "rapide"]
+    assert {r["id"] for r in rapides.result["recettes"]} == {str(db.curry), str(db.soupe)}
+    tags = {t["tag"]: t["recettes"] for t in listed.result["tags"]}
+    assert tags == {"rapide": 2, "épicé": 1, "végétarien": 1}
+    assert "secret-bob" not in tags
+
+
+def test_update_recipe_meta_updates_allowed_fields_and_blocks_destructive_ones():
+    async def scenario(db):
+        async with db.sessions() as s:
+            (await s.get(Recipe, db.curry)).tags = ["poulet"]
+            await s.commit()
+        updated = await call(db, db.alice, "modifier_recette", {
+            "recette_id": str(db.curry),
+            "ajouter_tags": ["Épicé", "rapide"],
+            "retirer_tags": ["poulet"],
+            "categorie": "soupe",
+            "favori": True,
+            "note": 5,
+            "a_refaire": True,
+            "notes_perso": "Moins de sel la prochaine fois.",
+            "portions": 6,
+            "preparation_min": 20,
+            "cuisson_min": 25,
+        })
+        noop = await call(db, db.alice, "modifier_recette", {
+            "recette_id": str(db.curry),
+            "ajouter_tags": ["épicé"],
+        })
+        conflict = await call(db, db.alice, "modifier_recette", {
+            "recette_id": str(db.curry),
+            "tags": ["a"],
+            "ajouter_tags": ["b"],
+        })
+        forbidden_field = await call(db, db.alice, "modifier_recette", {
+            "recette_id": str(db.curry),
+            "ingredients": [],
+        })
+        other_account = await call(db, db.alice, "modifier_recette", {
+            "recette_id": str(db.bob_curry),
+            "favori": True,
+        })
+        async with db.sessions() as s:
+            saved = await s.get(Recipe, db.curry)
+        return updated, noop, conflict, forbidden_field, other_account, saved
+
+    updated, noop, conflict, forbidden_field, other_account, saved = run(scenario)
+    assert not updated.error
+    assert updated.action == {
+        "kind": "recette",
+        "label": "Recette modifiée : Curry de poulet",
+        "recipe_id": str(saved.id),
+    }
+    assert assistant.localize_event({"type": "action", **updated.action}, "en")["label"] == \
+        "Recipe updated: Curry de poulet"
+    assert saved.tags == ["épicé", "rapide"]
+    assert saved.category == "soupe"
+    assert saved.is_favorite is True
+    assert saved.rating == 5
+    assert saved.cook_again is True
+    assert saved.notes == "Moins de sel la prochaine fois."
+    assert (saved.servings, saved.prep_time, saved.cook_time) == (6, 20, 25)
+    # Les ingrédients et étapes ne sont jamais touchés.
+    assert len(saved.ingredients) == 4 and len(saved.steps) == 2
+
+    assert not noop.error and noop.action is None
+    assert conflict.error and "soit `tags`" in conflict.result["erreur"]
+    assert forbidden_field.error and "champ inconnu" in forbidden_field.result["erreur"]
+    assert other_account.error and "introuvable" in other_account.result["erreur"]
+
+
+def test_batch_tag_recipes_is_all_or_nothing_and_capped():
+    async def scenario(db):
+        refused = await call(db, db.alice, "taguer_recettes", {
+            "recette_ids": [str(db.curry), str(db.bob_curry)],
+            "ajouter": ["semaine"],
+        })
+        too_many = await call(db, db.alice, "taguer_recettes", {
+            "recette_ids": [str(uuid.uuid4()) for _ in range(tools.MAX_BATCH_RECIPES + 1)],
+            "ajouter": ["x"],
+        })
+        ok = await call(db, db.alice, "taguer_recettes", {
+            "recette_ids": [str(db.curry), str(db.soupe)],
+            "ajouter": ["rapide", "dîner"],
+        })
+        async with db.sessions() as s:
+            curry = await s.get(Recipe, db.curry)
+            soupe = await s.get(Recipe, db.soupe)
+        return refused, too_many, ok, curry, soupe
+
+    refused, too_many, ok, curry, soupe = run(scenario)
+    assert refused.error and refused.action is None
+    assert too_many.error
+    assert ok.action == {"kind": "recette", "label": "Tags modifiés : 2 recettes"}
+    assert assistant.localize_event({"type": "action", **ok.action}, "en")["label"] == \
+        "Tags updated: 2 recipes"
+    assert curry.tags == ["rapide", "dîner"]
+    assert soupe.tags == ["rapide", "dîner"]
+
+
+def test_collections_and_pantry_tools_are_safe_and_isolated():
+    from app.models.collection import Collection
+
+    async def scenario(db):
+        async with db.sessions() as s:
+            bob_col = Collection(owner_id=db.bob, name="Secret Bob", emoji="🔒")
+            s.add(bob_col)
+            await s.commit()
+            bob_col_id = str(bob_col.id)
+
+        empty_cols = await call(db, db.alice, "carnets", {})
+        other_col = await call(db, db.alice, "ajouter_au_carnet", {
+            "recette_ids": [str(db.curry)],
+            "carnet_id": bob_col_id,
+        })
+        created = await call(db, db.alice, "ajouter_au_carnet", {
+            "recette_ids": [str(db.curry), str(db.soupe)],
+            "nom_carnet": "Soirs pressés",
+            "emoji": "⚡",
+        })
+        again = await call(db, db.alice, "ajouter_au_carnet", {
+            "recette_ids": [str(db.curry)],
+            "nom_carnet": "soirs presses",
+        })
+        listed = await call(db, db.alice, "carnets", {})
+        fridge = await call(db, db.alice, "ajouter_au_frigo", {
+            "elements": ["Tomates", "tomate", "Basilic"],
+            "a_consommer_vite": True,
+        })
+        fridge_items = await db.all(PantryItem, owner_id=db.alice)
+        return empty_cols, other_col, created, again, listed, fridge, fridge_items
+
+    empty_cols, other_col, created, again, listed, fridge, fridge_items = run(scenario)
+    assert empty_cols.result["carnets"] == []
+    assert other_col.error and "introuvable" in other_col.result["erreur"]
+    assert created.action["kind"] == "carnet"
+    assert created.action["label"] == "Ajouté au carnet « Soirs pressés » : 2 recettes"
+    assert assistant.localize_event({"type": "action", **created.action}, "en")["label"] == \
+        "Added to collection “Soirs pressés”: 2 recipes"
+    assert again.action is None and again.result["deja_presentes"] == 1
+    assert listed.result["carnets"] == [
+        {"id": created.action["collection_id"], "nom": "Soirs pressés", "emoji": "⚡", "recettes": 2}
+    ]
+    assert fridge.action == {"kind": "frigo", "label": "Ajouté au frigo : 2 ingrédients"}
+    assert assistant.localize_event({"type": "action", **fridge.action}, "en")["label"] == \
+        "Added to the fridge: 2 ingredients"
+    assert {i.name for i in fridge_items} == {"Tomates", "Basilic"}
+    assert all(i.use_soon for i in fridge_items)
+
+
+def test_recipe_update_validates_tags_and_category():
+    from pydantic import ValidationError
+    from app.schemas.recipe import RecipeUpdate
+
+    patch = RecipeUpdate(
+        tags=["  Rapide ", "#rapide", "", "Épicé", *[f"t{i}" for i in range(15)]],
+        category="  Plat  ",
+    )
+    assert patch.category == "plat"
+    assert patch.tags[0] == "rapide" and patch.tags[1] == "épicé"
+    assert len(patch.tags) == 12
+    assert RecipeUpdate(category="   ").category is None
+    with pytest.raises(ValidationError):
+        RecipeUpdate(category="pizza")
+
+
+def test_list_tags_route_counts_only_current_account():
+    real_client = httpx.AsyncClient
+
+    async def scenario(db):
+        pytest.importorskip("fastapi")
+        pytest.importorskip("bcrypt")
+        pytest.importorskip("jwt")
+        from fastapi import FastAPI
+        from app.api import recipes as recipes_route
+        from app.database import get_db
+        from app.deps import current_user
+
+        async with db.sessions() as s:
+            (await s.get(Recipe, db.curry)).tags = ["rapide", "épicé"]
+            (await s.get(Recipe, db.soupe)).tags = ["Rapide"]
+            (await s.get(Recipe, db.bob_curry)).tags = ["secret"]
+            await s.commit()
+
+        app = FastAPI()
+        app.include_router(recipes_route.router, prefix="/api")
+        app.dependency_overrides[current_user] = lambda: types.SimpleNamespace(id=db.alice)
+
+        async def _override_db():
+            async with db.sessions() as session:
+                yield session
+
+        app.dependency_overrides[get_db] = _override_db
+        async with real_client(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
+            return await client.get("/api/recipes/tags")
+
+    resp = run(scenario)
+    assert resp.status_code == 200
+    assert resp.json() == [{"tag": "rapide", "count": 2}, {"tag": "épicé", "count": 1}]
+

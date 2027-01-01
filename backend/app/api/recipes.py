@@ -16,7 +16,7 @@ from ..models.user import User
 from ..models.recipe import Recipe, ExtractionStatus
 from ..schemas.recipe import (
     BulkThumbnailStatusOut, CookedIn, CookLogOut, NutritionOut, PantryMatch, PantryRequest,
-    RecipeCreate, RecipeOut, RecipeUpdate,
+    RecipeCreate, RecipeOut, RecipeUpdate, TagCountOut,
 )
 from .image_model import chosen_image_model
 from ..services.pantry import list_pantry
@@ -361,6 +361,38 @@ async def create_recipe(
     await sharing.auto_share(db, recipe)
     nutrition_auto.schedule(recipe.id)
     return recipe_out(recipe, user)
+
+
+@router.get("/tags", response_model=list[TagCountOut])
+async def list_tags(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    """Liste les tags du compte avec le nombre de recettes par tag."""
+    rows = (await db.execute(
+        select(Recipe.tags)
+        .where(Recipe.owner_id == user.id, Recipe.status == ExtractionStatus.done)
+    )).scalars().all()
+    counts: dict[str, int] = {}
+    forms: dict[str, dict[str, int]] = {}
+    for tags in rows:
+        seen_in_recipe: set[str] = set()
+        for raw in tags or []:
+            tag = " ".join(str(raw).split()).strip(" #.,;")
+            if not tag:
+                continue
+            key = tag.lower()
+            forms.setdefault(key, {})
+            forms[key][tag] = forms[key].get(tag, 0) + 1
+            if key not in seen_in_recipe:
+                seen_in_recipe.add(key)
+                counts[key] = counts.get(key, 0) + 1
+    out = []
+    for key, count in counts.items():
+        canonical = max(forms[key].items(), key=lambda kv: (kv[1], kv[0] == key))[0]
+        out.append(TagCountOut(tag=canonical, count=count))
+    out.sort(key=lambda item: (-item.count, item.tag.lower()))
+    return out
 
 
 @router.get("/{recipe_id}", response_model=RecipeOut)

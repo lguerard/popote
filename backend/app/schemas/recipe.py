@@ -2,6 +2,7 @@ import uuid
 from datetime import date, datetime
 from pydantic import BaseModel, Field, field_validator
 from ..models.recipe import SourceType, ExtractionStatus
+from ..services.recipe_parsing import CATEGORIES
 
 
 class Ingredient(BaseModel):
@@ -114,6 +115,38 @@ class RecipeUpdate(BaseModel):
             for n, (section, text) in enumerate(((s, t) for s, t in kept if t), 1)
         ]
 
+    @field_validator("tags")
+    @classmethod
+    def _clean_tags(cls, value):
+        if value is None:
+            return None
+        out: list[str] = []
+        seen: set[str] = set()
+        for raw in value:
+            tag = " ".join(str(raw).split()).strip(" #.,;").lower()
+            if not tag:
+                continue
+            if len(tag) > 40:
+                tag = tag[:40].strip()
+            if tag and tag not in seen:
+                seen.add(tag)
+                out.append(tag)
+                if len(out) >= 12:
+                    break
+        return out
+
+    @field_validator("category")
+    @classmethod
+    def _clean_category(cls, value):
+        if value is None:
+            return None
+        cat = value.strip().lower()
+        if not cat:
+            return None
+        if cat not in CATEGORIES:
+            raise ValueError(f"Catégorie inconnue : choisir parmi {', '.join(CATEGORIES)}.")
+        return cat
+
 
 class RecipeOut(RecipeBase):
     id: uuid.UUID
@@ -168,6 +201,11 @@ class BulkThumbnailStatusOut(BaseModel):
     without_photo: int
     generating: int
     queued: int = 0
+
+
+class TagCountOut(BaseModel):
+    tag: str
+    count: int
 
 
 class PublicRecipeOut(BaseModel):

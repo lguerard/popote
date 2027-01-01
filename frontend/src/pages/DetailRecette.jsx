@@ -2,7 +2,7 @@ import { Fragment, useState, useEffect } from 'react'
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  getRecipe, deleteRecipe, toggleFavorite, updateRecipe, analyzeNutrition, patchRecipe,
+  getRecipe, getTags, deleteRecipe, toggleFavorite, updateRecipe, analyzeNutrition, patchRecipe,
   reextractRecipe, shareRecipe, unshareRecipe, generateThumbnail, restoreThumbnail, deleteThumbnail,
 } from '../api'
 import StepTimer, { parseStepTime } from '../components/Timer'
@@ -12,11 +12,13 @@ import Historique from '../components/Historique'
 import ChoixCarnets from '../components/ChoixCarnets'
 import EnvoiCompte from '../components/EnvoiCompte'
 import ExportMfp from '../components/ExportMfp'
+import EditeurTags from '../components/EditeurTags'
 import { BoutonAssistant } from '../assistant/Assistant'
 import { sectionStart, SectionTitle } from '../components/Sections'
 import { DessinIngredient } from '../components/Cuisine'
 import VisionneuseImage from '../components/VisionneuseImage'
 import { useAuth } from '../auth'
+import { CATEGORIES } from '../categories'
 import { avecEchelle, formatScale, lireEchelle, parseFraction, scaleQty } from '../quantites'
 import { libelleCategorie } from '../i18n'
 import { contenuAffiche, DELAI_RELECTURE_TRADUCTION } from '../contenuRecette'
@@ -53,6 +55,8 @@ export default function DetailRecette() {
   const [savingNotes, setSavingNotes] = useState(false)
   const [panneau, setPanneau] = useState(null) // 'carnets' | 'partage' | 'compte' | 'mfp' | null
   const [imagePleinEcran, setImagePleinEcran] = useState(false)
+  const [editCategory, setEditCategory] = useState(false)
+  const [editTags, setEditTags] = useState(false)
 
   const { data: recipe, isLoading, error } = useQuery({
     queryKey: ['recipe', id],
@@ -67,6 +71,12 @@ export default function DetailRecette() {
     ),
   })
 
+  const { data: allTags = [] } = useQuery({
+    queryKey: ['recipe-tags'],
+    queryFn: () => (typeof getTags === 'function' ? getTags() : []),
+    enabled: editTags,
+  })
+
   useEffect(() => {
     if (notes === null && recipe?.notes) setNotes(recipe.notes)
   }, [recipe, notes])
@@ -74,7 +84,13 @@ export default function DetailRecette() {
   const deleteMut = useMutation({ mutationFn: () => deleteRecipe(id), onSuccess: () => { qc.invalidateQueries({ queryKey: ['recipes'] }); navigate('/') } })
   const favMut = useMutation({ mutationFn: () => toggleFavorite(id), onSuccess: (r) => qc.setQueryData(['recipe', id], r) })
   const setRecipe = (r) => { qc.setQueryData(['recipe', id], r); qc.invalidateQueries({ queryKey: ['recipes'] }) }
-  const avisMut = useMutation({ mutationFn: (data) => patchRecipe(id, data), onSuccess: setRecipe })
+  const avisMut = useMutation({
+    mutationFn: (data) => patchRecipe(id, data),
+    onSuccess: (r, vars) => {
+      setRecipe(r)
+      if (vars && 'tags' in vars) qc.invalidateQueries({ queryKey: ['recipe-tags'] })
+    },
+  })
   const [reextraction, setReextraction] = useState(null) // null = panneau fermé, sinon { remplacerImage }
   const reextractMut = useMutation({
     mutationFn: (remplacerImage) => reextractRecipe(id, remplacerImage),
@@ -340,28 +356,105 @@ export default function DetailRecette() {
       )}
 
       {/* Meta */}
-      <div className="flex flex-wrap gap-4 mb-6 p-4 bg-white rounded-xl border border-gray-100">
-        {recipe.prep_time && <MetaBox label={t('detail.prep')} value={`${recipe.prep_time} min`} />}
-        {recipe.cook_time && <MetaBox label={t('detail.cookTime')} value={`${recipe.cook_time} min`} />}
-        {totalTime > 0 && <MetaBox label={t('detail.total')} value={`${totalTime} min`} />}
-        {recipe.servings && <MetaBox label={t('detail.servings')} value={String(scaledServings ?? recipe.servings)} />}
-        {recipe.category && (
-          <span className="self-center px-3 py-1 bg-orange-100 text-orange-700 text-xs font-semibold rounded-full capitalize">{libelleCategorie(lang, recipe.category)}</span>
+      <div className="mb-6 p-4 bg-white rounded-xl border border-gray-100 space-y-3">
+        <div className="flex flex-wrap gap-4 items-center">
+          {recipe.prep_time && <MetaBox label={t('detail.prep')} value={`${recipe.prep_time} min`} />}
+          {recipe.cook_time && <MetaBox label={t('detail.cookTime')} value={`${recipe.cook_time} min`} />}
+          {totalTime > 0 && <MetaBox label={t('detail.total')} value={`${totalTime} min`} />}
+          {recipe.servings && <MetaBox label={t('detail.servings')} value={String(scaledServings ?? recipe.servings)} />}
+          <button
+            type="button"
+            onClick={() => { setEditCategory(v => !v); setEditTags(false) }}
+            aria-label={t('detail.editCategory')}
+            title={t('detail.editCategory')}
+            className={`self-center inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-full transition-colors ${
+              recipe.category
+                ? 'bg-orange-100 text-orange-700 hover:bg-orange-200 capitalize'
+                : 'bg-gray-100 text-gray-500 hover:bg-orange-100 hover:text-orange-700'
+            }`}
+          >
+            <span>{recipe.category ? libelleCategorie(lang, recipe.category) : t('detail.addCategory')}</span>
+            <span aria-hidden="true" className="text-[10px]">▾</span>
+          </button>
+          {/* Le lien filtre sur le tag ENREGISTRÉ (recipe.tags), pas sur sa
+              traduction affichée : le filtre côté serveur est exact. La
+              traduction garde le même nombre de tags dans le même ordre
+              (merge_translation), d'où la correspondance par position. */}
+          {!editTags && vue.tags?.map((tag, i) => {
+            const original = recipe.tags?.length === vue.tags.length ? recipe.tags[i] : tag
+            return (
+              <Link key={`${i}-${tag}`} to={`/?tag=${encodeURIComponent(original)}`}
+                title={t('detail.tagLink', { tag })}
+                className="self-center bg-gray-100 text-gray-600 text-xs px-2 py-1 rounded-full hover:bg-orange-100 hover:text-orange-700 transition-colors">
+                {tag}
+              </Link>
+            )
+          })}
+          <button
+            type="button"
+            onClick={() => { setEditTags(v => !v); setEditCategory(false) }}
+            aria-label={t('detail.editTags')}
+            title={t('detail.editTags')}
+            className={`self-center inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full border transition-colors ${
+              editTags
+                ? 'bg-orange-50 border-orange-300 text-orange-700'
+                : 'bg-white border-gray-200 text-gray-500 hover:border-orange-300 hover:text-orange-700'
+            }`}
+          >
+            <span>{editTags ? t('common.close') : `🏷️ ${t('detail.editTags')}`}</span>
+          </button>
+        </div>
+
+        {editCategory && (
+          <div className="pt-2 border-t border-gray-100 flex flex-wrap gap-2">
+            {CATEGORIES.map(cat => {
+              const active = recipe.category === cat.value
+              return (
+                <button
+                  key={cat.value}
+                  type="button"
+                  disabled={avisMut.isPending}
+                  onClick={() => {
+                    avisMut.mutate({ category: active ? null : cat.value })
+                    setEditCategory(false)
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                    active
+                      ? 'bg-orange-600 text-cta-ink border-orange-600'
+                      : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-orange-300 hover:bg-orange-50'
+                  }`}
+                >
+                  <img src={cat.image} alt="" className="w-4 h-4 object-contain" />
+                  <span>{libelleCategorie(lang, cat.value)}</span>
+                </button>
+              )
+            })}
+            {recipe.category && (
+              <button
+                type="button"
+                disabled={avisMut.isPending}
+                onClick={() => {
+                  avisMut.mutate({ category: null })
+                  setEditCategory(false)
+                }}
+                className="px-2.5 py-1 rounded-full text-xs text-gray-500 border border-dashed border-gray-300 hover:border-gray-400"
+              >
+                {t('detail.noCategory')}
+              </button>
+            )}
+          </div>
         )}
-        {/* Le lien filtre sur le tag ENREGISTRÉ (recipe.tags), pas sur sa
-            traduction affichée : le filtre côté serveur est exact. La
-            traduction garde le même nombre de tags dans le même ordre
-            (merge_translation), d'où la correspondance par position. */}
-        {vue.tags?.map((tag, i) => {
-          const original = recipe.tags?.length === vue.tags.length ? recipe.tags[i] : tag
-          return (
-            <Link key={`${i}-${tag}`} to={`/?tag=${encodeURIComponent(original)}`}
-              title={t('detail.tagLink', { tag })}
-              className="self-center bg-gray-100 text-gray-600 text-xs px-2 py-1 rounded-full hover:bg-orange-100 hover:text-orange-700 transition-colors">
-              {tag}
-            </Link>
-          )
-        })}
+
+        {editTags && (
+          <div className="pt-2 border-t border-gray-100">
+            <EditeurTags
+              tags={recipe.tags || []}
+              suggestions={allTags}
+              disabled={avisMut.isPending}
+              onChange={(nextTags) => avisMut.mutate({ tags: nextTags })}
+            />
+          </div>
+        )}
       </div>
 
       {/* Nutrition */}

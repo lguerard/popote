@@ -1,13 +1,15 @@
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { getRecipe, updateRecipe, uploadThumbnail, generateThumbnail, restoreThumbnail, deleteThumbnail } from '../api'
+import { getRecipe, getTags, updateRecipe, uploadThumbnail, generateThumbnail, restoreThumbnail, deleteThumbnail } from '../api'
 import { useAuth } from '../auth'
-import { categorieImage } from '../categories'
+import { CATEGORIES, categorieImage } from '../categories'
+import { libelleCategorie } from '../i18n'
+import EditeurTags from '../components/EditeurTags'
 import { fromRows, toRows } from '../lignesRecette'
 
 export default function ModifierRecette() {
-  const { t } = useAuth()
+  const { t, lang } = useAuth()
   const { id } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -15,6 +17,11 @@ export default function ModifierRecette() {
   const { data: recipe, isLoading } = useQuery({
     queryKey: ['recipe', id],
     queryFn: () => getRecipe(id),
+  })
+
+  const { data: allTags = [] } = useQuery({
+    queryKey: ['recipe-tags'],
+    queryFn: () => (typeof getTags === 'function' ? getTags() : []),
   })
 
   const [form, setForm] = useState(null)
@@ -28,6 +35,7 @@ export default function ModifierRecette() {
     onSuccess: (updated) => {
       queryClient.setQueryData(['recipe', id], updated)
       queryClient.invalidateQueries({ queryKey: ['recipes'] })
+      queryClient.invalidateQueries({ queryKey: ['recipe-tags'] })
       navigate(`/recettes/${id}`)
     },
   })
@@ -130,6 +138,7 @@ export default function ModifierRecette() {
       servings: form.servings ? Number(form.servings) : null,
       prep_time: form.prep_time ? Number(form.prep_time) : null,
       cook_time: form.cook_time ? Number(form.cook_time) : null,
+      category: form.category || null,
       ingredients: fromRows(form.ingredients),
       steps: fromRows(form.steps).map((step, i) => ({ ...step, order: i + 1 })),
       tags: typeof form.tags === 'string' ? form.tags.split(',').map(tag => tag.trim()).filter(Boolean) : form.tags,
@@ -245,12 +254,28 @@ export default function ModifierRecette() {
       </div>
 
       <div>
-        <label className={labelCls}>{t('modifier.tags')}</label>
-        <input
-          value={Array.isArray(form.tags) ? form.tags.join(', ') : form.tags || ''}
-          onChange={set('tags')}
-          placeholder={t('modifier.tagsPlaceholder')}
+        <label htmlFor="modifier-categorie" className={labelCls}>{t('modifier.category')}</label>
+        <select
+          id="modifier-categorie"
+          value={form.category || ''}
+          onChange={set('category')}
           className={inputCls}
+        >
+          <option value="">{t('modifier.noCategory')}</option>
+          {CATEGORIES.map(cat => (
+            <option key={cat.value} value={cat.value}>{libelleCategorie(lang, cat.value)}</option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <label htmlFor="modifier-tags" className={labelCls}>{t('modifier.tags')}</label>
+        <EditeurTags
+          inputId="modifier-tags"
+          tags={Array.isArray(form.tags) ? form.tags : []}
+          suggestions={allTags}
+          placeholder={t('modifier.tagsPlaceholder')}
+          onChange={(nextTags) => setForm((f) => ({ ...f, tags: nextTags }))}
         />
       </div>
 

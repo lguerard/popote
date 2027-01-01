@@ -12,8 +12,8 @@ NDJSON, une ligne JSON par événement :
 - {"type": "status", "text": …}   ce que fait l'assistant (outil, attente) ;
 - {"type": "delta", "text": …}    morceau de réponse, au fil de l'eau ;
 - {"type": "recipes", "recipes": [{id, title, thumbnail_url, minutes}]} ;
-- {"type": "action", "kind": "courses"|"planning"|"recette", "label": …}
-  écriture (« recette » porte aussi recipe_id) ;
+- {"type": "action", "kind": "courses"|"planning"|"recette"|"carnet"|"frigo", "label": …}
+  écriture (« recette » peut porter recipe_id, « carnet » porte collection_id) ;
 - {"type": "error", "message": …} ;
 - {"type": "done", "trimmed": n}  toujours en dernier ; n = messages anciens
   laissés de côté pour tenir dans la fenêtre du modèle.
@@ -226,8 +226,11 @@ def build_system_prompt(
         "Pour ses recettes, son planning et sa liste de courses, utilise les outils : "
         "n'invente jamais une recette de sa bibliothèque ni une action non faite.",
         "Cite une recette de sa bibliothèque par un lien [Titre](/recettes/ID), ID renvoyé par un outil.",
-        "Tu peux ajouter au planning et à la liste de courses quand il le demande ; "
-        "tu ne peux rien supprimer ni modifier une recette.",
+        "Tu peux ajouter au planning, à la liste de courses, au frigo (ajouter_au_frigo) et aux carnets "
+        "(carnets, ajouter_au_carnet), ainsi que modifier les métadonnées d'une recette avec modifier_recette "
+        "(tags, catégorie, favori, note, à refaire, notes perso, portions, temps) ou les tags de 1 à 15 recettes "
+        "avec taguer_recettes. Avant de créer de nouveaux tags, appelle lister_tags pour réutiliser ceux existants. "
+        "Tu ne peux rien supprimer ni modifier les ingrédients ou étapes d'une recette existante.",
         "Remplacer un ingrédient : appelle remplacer_ingredient (avec recette_id si une recette est en jeu), "
         "puis donne 1 à 3 options avec les quantités pour cette recette et l'effet sur le résultat.",
         "Recettes proches : recettes_similaires pour sa bibliothèque ; tu peux aussi suggérer des idées "
@@ -261,6 +264,12 @@ _EVENT_TEXT_EN = {
     "Calcul des quantités…": "Working out the quantities…",
     "Je cherche des recettes proches…": "Looking for similar recipes…",
     "Je cherche par quoi le remplacer…": "Looking for substitutes…",
+    "Lecture de tes tags…": "Reading your tags…",
+    "Modification de la recette…": "Updating the recipe…",
+    "Mise à jour des tags…": "Updating tags…",
+    "Lecture de tes carnets…": "Reading your collections…",
+    "Ajout au carnet…": "Adding to the collection…",
+    "Ajout au frigo…": "Adding to the fridge…",
     "J'enregistre la recette…": "Saving the recipe…",
     "Lecture du planning…": "Reading the meal plan…",
     "Ajout au planning…": "Adding to the meal plan…",
@@ -279,6 +288,11 @@ _EVENT_TEXT_EN = {
 }
 _ACTION_PREFIX_EN = (
     ("Recette ajoutée : ", "Recipe added: "),
+    ("Recette modifiée : ", "Recipe updated: "),
+    ("Tags modifiés : ", "Tags updated: "),
+    ("Ajouté au carnet « ", "Added to collection “"),
+    ("Carnet créé : ", "Collection created: "),
+    ("Ajouté au frigo : ", "Added to the fridge: "),
     ("Ajouté au planning : ", "Added to the meal plan: "),
     ("Ajouté à la liste de courses : ", "Added to the shopping list: "),
 )
@@ -296,8 +310,13 @@ def localize_event(event: dict, language: str) -> dict:
         for fr, en in _ACTION_PREFIX_EN:
             if label.startswith(fr):
                 rest = label[len(fr):]
-                # « 3 repas », « 4 éléments » : seuls ces compteurs sont en français.
-                rest = rest.replace(" repas", " meals").replace(" éléments", " items").replace(" élément", " item")
+                rest = (
+                    rest.replace(" » : ", "”: ")
+                    .replace(" repas", " meals")
+                    .replace(" éléments", " items").replace(" élément", " item")
+                    .replace(" recettes", " recipes").replace(" recette", " recipe")
+                    .replace(" ingrédients", " ingredients").replace(" ingrédient", " ingredient")
+                )
                 return {**event, "label": en + rest}
     return event
 

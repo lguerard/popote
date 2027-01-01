@@ -12,6 +12,7 @@ import com.popote.data.Recipe
 import com.popote.data.RecipeCollection
 import com.popote.data.RecipeRepository
 import com.popote.data.SendRecipesRequest
+import com.popote.data.TagCount
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +45,8 @@ class RecipeDetailViewModel(app: Application) : AndroidViewModel(app) {
     val history: StateFlow<List<CookLog>> = _history.asStateFlow()
     private val _collections = MutableStateFlow<List<RecipeCollection>?>(null)
     val collections: StateFlow<List<RecipeCollection>?> = _collections.asStateFlow()
+    private val _allTags = MutableStateFlow<List<TagCount>>(emptyList())
+    val allTags: StateFlow<List<TagCount>> = _allTags.asStateFlow()
 
     private val _accounts = MutableStateFlow<List<Account>?>(null)
     val accounts: StateFlow<List<Account>?> = _accounts.asStateFlow()
@@ -273,6 +276,23 @@ class RecipeDetailViewModel(app: Application) : AndroidViewModel(app) {
         val clean = title.trim().replace(Regex("""\s+"""), " ")
         if (clean.isEmpty() || clean == _recipe.value?.title) { onDone(); return }
         saveEdits(mapOf("title" to clean), onDone)
+    }
+
+    fun loadTags() {
+        viewModelScope.launch {
+            try { _allTags.value = repo.getTags() } catch (_: Exception) {}
+        }
+    }
+
+    fun setCategory(category: String?) {
+        saveEdits(mapOf("category" to category))
+    }
+
+    fun setTags(tags: List<String>, onDone: () -> Unit = {}) {
+        saveEdits(mapOf("tags" to tags)) {
+            loadTags()
+            onDone()
+        }
     }
 
     fun clearError() { _error.value = null }
