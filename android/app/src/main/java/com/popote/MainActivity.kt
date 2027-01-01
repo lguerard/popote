@@ -192,6 +192,7 @@ class MainActivity : ComponentActivity() {
         // Assistant culinaire : un seul, au niveau de l'appli, pour garder la
         // conversation d'un écran à l'autre.
         val assistant: AssistantViewModel = viewModel()
+        val recipeRefreshTick by assistant.recipeRefreshTick.collectAsState()
         var assistantOpen by rememberSaveable { mutableStateOf(false) }
         fun cuisinerEnsemble(a: String, b: String? = null, echelle: Double = 1.0) =
             navController.navigate("meal?a=$a&scale=${echelle.toFloat()}" + if (b != null) "&b=$b" else "")
@@ -284,6 +285,7 @@ class MainActivity : ComponentActivity() {
                         onWithAnother = { r, echelle -> cuisinerEnsemble(r.id, echelle = echelle) },
                         startCooking = args.getBoolean("cook"),
                         startServings = args.getInt("servings").takeIf { it > 0 },
+                        refreshKey = recipeRefreshTick,
                     )
                 }
                 composable(
@@ -341,6 +343,10 @@ class MainActivity : ComponentActivity() {
                 onOpenTab = { route ->
                     assistantOpen = false
                     openTab(route)
+                },
+                onOpenCollection = { id ->
+                    assistantOpen = false
+                    navController.navigate("collection/$id")
                 },
             )
         }

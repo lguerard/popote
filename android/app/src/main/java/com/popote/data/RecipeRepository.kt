@@ -303,6 +303,8 @@ class RecipeRepository(private val context: Context) {
     suspend fun setRating(id: String, rating: Int): Recipe = api().patchRecipe(id, mapOf("rating" to rating))
     suspend fun setCookAgain(id: String, value: Boolean): Recipe = api().patchRecipe(id, mapOf("cook_again" to value))
 
+    suspend fun getTags(): List<TagCount> = api().getTags()
+
     /** Modification à la main : une valeur null efface le champ côté serveur. */
     suspend fun updateRecipe(id: String, fields: Map<String, Any?>): Recipe {
         val json = GsonBuilder().serializeNulls().create().toJson(fields)

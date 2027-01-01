@@ -51,6 +51,8 @@ private fun starters(recipe: RecipeContext?): List<Starter> {
     if (recipe == null) return general
     return listOf(
         Starter(tr("Adapte cette recette pour 6"), send = tr("Adapte cette recette pour 6 personnes.")),
+        Starter(tr("Proposer et ajouter des tags"),
+            send = tr("Propose des tags adaptés à cette recette (en regardant mes tags existants) et ajoute-les.")),
         Starter(tr("Par quoi remplacer… ?"), fill = tr("Dans cette recette, par quoi remplacer ")),
         Starter(tr("Des recettes similaires ?"),
             send = tr("J'ai d'autres recettes proches de celle-ci ? Sinon, des idées dans le même esprit ?")),
@@ -61,8 +63,8 @@ private fun starters(recipe: RecipeContext?): List<Starter> {
 
 /**
  * Panneau de l'assistant culinaire, par-dessus l'écran en cours.
- * [onOpenRecipe] et [onOpenTab] ("planning", "shopping") referment le
- * panneau et naviguent.
+ * [onOpenRecipe], [onOpenCollection] et [onOpenTab] ("planning", "shopping",
+ * "collections", "fridge") referment le panneau et naviguent.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,6 +73,7 @@ fun AssistantSheet(
     onDismiss: () -> Unit,
     onOpenRecipe: (String) -> Unit,
     onOpenTab: (String) -> Unit,
+    onOpenCollection: (String) -> Unit = {},
 ) {
     val entries by vm.entries.collectAsState()
     val context by vm.context.collectAsState()
@@ -118,8 +121,8 @@ fun AssistantSheet(
                 if (entries.isEmpty()) {
                     item {
                         Text(
-                            tr("Pose une question sur tes recettes, ton planning ou ta liste de courses. ") +
-                                tr("Je peux aussi proposer des remplacements d'ingrédients ou inventer une recette."),
+                            tr("Pose une question sur tes recettes, tes tags, tes carnets, ton planning ou ta liste de courses. ") +
+                                tr("Je peux aussi organiser tes recettes (tags, catégorie, carnets, favoris) ou remplir ton frigo."),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -138,7 +141,7 @@ fun AssistantSheet(
                     if (entry.role == "user") {
                         UserBubble(entry.text)
                     } else {
-                        AssistantReply(entry, onOpenRecipe, onOpenTab)
+                        AssistantReply(entry, onOpenRecipe, onOpenTab, onOpenCollection)
                     }
                 }
             }
@@ -182,7 +185,12 @@ private fun UserBubble(text: String) {
 }
 
 @Composable
-private fun AssistantReply(entry: ChatEntry, onOpenRecipe: (String) -> Unit, onOpenTab: (String) -> Unit) {
+private fun AssistantReply(
+    entry: ChatEntry,
+    onOpenRecipe: (String) -> Unit,
+    onOpenTab: (String) -> Unit,
+    onOpenCollection: (String) -> Unit = {},
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (entry.text.isNotBlank()) MarkdownText(entry.text, onOpenRecipe)
         if (entry.pending && entry.status != null) {
@@ -193,12 +201,20 @@ private fun AssistantReply(entry: ChatEntry, onOpenRecipe: (String) -> Unit, onO
             }
         }
         entry.actions.forEach { action ->
-            val icon = when (action.kind) { "planning" -> "📅"; "recette" -> "📗"; else -> "🛒" }
+            val icon = when (action.kind) {
+                "planning" -> "📅"
+                "recette" -> "📗"
+                "carnet" -> "📚"
+                "frigo" -> "🧊"
+                else -> "🛒"
+            }
             AssistChip(
                 onClick = {
                     when (action.kind) {
                         "planning" -> onOpenTab("planning")
                         "recette" -> action.recipeId?.let { onOpenRecipe(it) }
+                        "carnet" -> action.collectionId?.let { onOpenCollection(it) } ?: onOpenTab("collections")
+                        "frigo" -> onOpenTab("fridge")
                         else -> onOpenTab("shopping")
                     }
                 },

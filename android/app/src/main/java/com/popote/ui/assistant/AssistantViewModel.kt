@@ -16,8 +16,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Écriture faite par l'assistant (ajout au planning, aux courses, recette créée). */
-data class AssistantAction(val kind: String, val label: String, val recipeId: String? = null)
+/** Écriture faite par l'assistant (planning, courses, frigo, carnets, recette). */
+data class AssistantAction(
+    val kind: String,
+    val label: String,
+    val recipeId: String? = null,
+    val collectionId: String? = null,
+)
 
 data class FoundRecipe(val id: String, val title: String, val thumbnailUrl: String?, val minutes: Int?)
 
@@ -51,6 +56,8 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
     val context: StateFlow<RecipeContext?> = _context.asStateFlow()
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
+    private val _recipeRefreshTick = MutableStateFlow(0L)
+    val recipeRefreshTick: StateFlow<Long> = _recipeRefreshTick.asStateFlow()
 
     private var job: Job? = null
     private var nextId = 0L
@@ -112,8 +119,19 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
         when (str("type")) {
             "status" -> update(id) { it.copy(status = str("text")) }
             "delta" -> update(id) { it.copy(text = it.text + (str("text") ?: ""), status = null) }
-            "action" -> update(id) {
-                it.copy(actions = it.actions + AssistantAction(str("kind") ?: "", str("label") ?: "", str("recipe_id")))
+            "action" -> {
+                val kind = str("kind") ?: ""
+                if (kind == "recette") _recipeRefreshTick.update { it + 1 }
+                update(id) {
+                    it.copy(
+                        actions = it.actions + AssistantAction(
+                            kind = kind,
+                            label = str("label") ?: "",
+                            recipeId = str("recipe_id"),
+                            collectionId = str("collection_id"),
+                        )
+                    )
+                }
             }
             "recipes" -> update(id) { entry ->
                 val found = event.getAsJsonArray("recipes")?.mapNotNull { element ->

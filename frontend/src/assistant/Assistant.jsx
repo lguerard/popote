@@ -57,8 +57,16 @@ const ACTION_STYLES = {
   planning: { icon: '📅', to: '/planning', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
   courses: { icon: '🛒', to: '/courses', cls: 'bg-green-50 text-green-700 border-green-200' },
   recette: { icon: '📗', to: '/', cls: 'bg-orange-50 text-orange-700 border-orange-200' },
+  carnet: { icon: '📚', to: '/carnets', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
+  frigo: { icon: '🧊', to: '/frigo', cls: 'bg-teal-50 text-teal-700 border-teal-200' },
 }
-const ACTION_QUERIES = { planning: ['meal-plans'], courses: ['shopping-items'], recette: ['recipes'] }
+const ACTION_QUERIES = {
+  planning: ['meal-plans'],
+  courses: ['shopping-items'],
+  recette: ['recipes'],
+  carnet: ['collections'],
+  frigo: ['pantry'],
+}
 
 function suggestions(recipe, t) {
   const list = [
@@ -70,6 +78,7 @@ function suggestions(recipe, t) {
   if (recipe) {
     list.unshift(
       { label: t('assistant.sugg.adaptLabel'), send: t('assistant.sugg.adaptSend') },
+      { label: t('assistant.sugg.tagsLabel'), send: t('assistant.sugg.tagsSend') },
       { label: t('assistant.sugg.addIngredientsLabel'), send: t('assistant.sugg.addIngredientsSend') },
       { label: t('assistant.sugg.replaceLabel'), fill: t('assistant.sugg.replaceFill') },
       { label: t('assistant.sugg.similarLabel'), send: t('assistant.sugg.similarSend') },
@@ -127,8 +136,19 @@ function AssistantPanel() {
           if (ev.type === 'delta') update(reply.id, m => ({ ...m, content: m.content + ev.text, status: null }))
           else if (ev.type === 'status') update(reply.id, m => ({ ...m, status: ev.text }))
           else if (ev.type === 'action') {
-            update(reply.id, m => ({ ...m, actions: [...m.actions, { kind: ev.kind, label: ev.label, recipeId: ev.recipe_id }] }))
+            update(reply.id, m => ({
+              ...m,
+              actions: [...m.actions, {
+                kind: ev.kind, label: ev.label, recipeId: ev.recipe_id, collectionId: ev.collection_id,
+              }],
+            }))
             qc.invalidateQueries({ queryKey: ACTION_QUERIES[ev.kind] ?? ['shopping-items'] })
+            if (ev.kind === 'recette') {
+              qc.invalidateQueries({ queryKey: ['recipe-tags'] })
+              qc.invalidateQueries({ queryKey: ev.recipe_id ? ['recipe', ev.recipe_id] : ['recipe'] })
+            } else if (ev.kind === 'carnet') {
+              qc.invalidateQueries({ queryKey: ['collection'] })
+            }
           } else if (ev.type === 'recipes') {
             update(reply.id, m => {
               const seen = new Set(m.recipes.map(r => r.id))
@@ -284,7 +304,11 @@ function Reponse({ message: m, onRecipe }) {
       )}
       {m.actions?.map((a, i) => {
         const style = ACTION_STYLES[a.kind] ?? ACTION_STYLES.courses
-        const to = a.kind === 'recette' && a.recipeId ? `/recettes/${a.recipeId}` : style.to
+        const to = a.kind === 'recette' && a.recipeId
+          ? `/recettes/${a.recipeId}`
+          : a.kind === 'carnet' && a.collectionId
+            ? `/carnets/${a.collectionId}`
+            : style.to
         return (
           <span key={i} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${style.cls}`}>
             {style.icon} {a.label}

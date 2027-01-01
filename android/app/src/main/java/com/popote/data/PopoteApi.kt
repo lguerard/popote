@@ -65,6 +65,9 @@ interface PopoteApi {
     @GET("api/tasks/{id}")
     suspend fun getTask(@Path("id") id: String): Recipe
 
+    @GET("api/recipes/tags")
+    suspend fun getTags(): List<TagCount>
+
     @POST("api/recipes/{id}/favorite")
     suspend fun toggleFavorite(@Path("id") id: String): Recipe
 

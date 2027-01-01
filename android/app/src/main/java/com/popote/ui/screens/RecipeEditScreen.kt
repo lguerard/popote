@@ -2,9 +2,11 @@ package com.popote.ui.screens
 
 import com.popote.data.tr
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -80,6 +82,7 @@ fun RecipeEditScreen(
     var servings by remember { mutableStateOf(recipe.servings?.toString() ?: "") }
     var prep by remember { mutableStateOf(recipe.prep_time?.toString() ?: "") }
     var cook by remember { mutableStateOf(recipe.cook_time?.toString() ?: "") }
+    var category by remember { mutableStateOf(recipe.category) }
     var tags by remember { mutableStateOf(recipe.tags.joinToString(", ")) }
     val ingredients = remember {
         toRows(
@@ -112,6 +115,7 @@ fun RecipeEditScreen(
                 "servings" to servings.toIntOrNull(),
                 "prep_time" to prep.toIntOrNull(),
                 "cook_time" to cook.toIntOrNull(),
+                "category" to category,
                 "tags" to tags.split(',').mapNotNull { it.orNull() },
                 "ingredients" to sectioned(ingredients, { it.isSection }, { it.name }) { ing, section ->
                     ing.name.orNull()?.let { Ingredient(ing.quantity.orNull(), ing.unit.orNull(), it, ing.notes.orNull(), section) }
@@ -202,6 +206,24 @@ fun RecipeEditScreen(
                     NumberField(tr("Portions"), servings, { edit { servings = digits(it, 4) } }, Modifier.weight(1f))
                     NumberField(tr("Prép. (min)"), prep, { edit { prep = digits(it, 5) } }, Modifier.weight(1f))
                     NumberField(tr("Cuisson (min)"), cook, { edit { cook = digits(it, 5) } }, Modifier.weight(1f))
+                }
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(tr("Catégorie"), style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        CATEGORIES.filter { it.value != null }.forEach { cat ->
+                            val selected = category == cat.value
+                            FilterChip(
+                                selected = selected,
+                                onClick = { edit { category = if (selected) null else cat.value } },
+                                label = { Text("${cat.emoji} ${tr(cat.label)}") },
+                            )
+                        }
+                    }
                 }
             }
             item {
